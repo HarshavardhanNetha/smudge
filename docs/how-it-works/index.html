@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Smudge works</title>
+<meta name="claude:search" content="An explainer of Smudge, a Mac menu bar app that fixes fast, messy typing the way a phone swipe keyboard does. Pick a mistyped word to see the keys that were hit on a drawn keyboard and how the possible words are weighed. Coral page with white keycaps; also covers keeping a word as typed, rules, test results and next steps.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a100d);--ink:light-dark(#231410,#ffeee8);--soft:light-dark(#6d4f46,#d3b3a8);--tint:light-dark(#ffece5,#2a1a15);--line:light-dark(#f0d3c9,#52362d);--field:#ff7d5c;--deep:#231410;--slip:light-dark(#e0431c,#ff7d5c);--rare:light-dark(#f7b8a4,#8a5545);--ok:light-dark(#1b6a4b,#8fe0ba);--no:light-dark(#a3260c,#ffb09c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Nunito,"Arial Rounded MT Bold",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(34px,5vw,68px) max(5vw,16px)}.in{max-width:1160px;margin:auto}.tint{background:var(--tint)}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}h1{font-size:clamp(36px,5vw,52px);font-weight:900;letter-spacing:-.02em}
+h2{font-size:clamp(27px,3.2vw,38px);font-weight:900;letter-spacing:-.015em;margin-bottom:12px}h3{font-size:19px;font-weight:800;line-height:1.25}
+p{margin:0 0 14px;max-width:66ch}
+.hero{background:var(--field);color:var(--deep)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px 56px;align-items:end;margin-bottom:28px}.top p{font-size:18.5px;font-weight:600;margin:0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.pick button{font:inherit;font-weight:700;font-size:16px;line-height:1.2;min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:#ffffff80;color:var(--deep);cursor:pointer}
+.pick button[aria-pressed=true]{background:var(--deep);color:#fff}.pick button:focus-visible,a:focus-visible{outline:3px solid var(--deep);outline-offset:3px}
+.show{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:stretch}
+.board{background:#d9573a;border-radius:18px;padding:14px;display:grid;align-items:center}.board svg{display:block;width:100%;height:auto}
+.k rect{fill:#fff}.k text{fill:#231410;font:800 24px Nunito,Arial,sans-serif;text-anchor:middle}.k .lip{fill:#e9c9bf}
+.k.hit rect:not(.lip){fill:#231410}.k.hit text{fill:#fff}.k.want rect:not(.lip){fill:#ffe1d8;stroke:#231410;stroke-width:4;stroke-dasharray:7 5}
+.trail{fill:none;stroke:#ffd9ce;stroke-width:9;stroke-linejoin:round;stroke-linecap:round;opacity:.72}
+.weigh{background:var(--bg);color:var(--ink);border-radius:18px;padding:20px 22px;display:flex;flex-direction:column}
+.weigh h3{font-size:24px;font-weight:900}.weigh>p{font-size:15.5px;margin:6px 0 14px}
+.c{margin-bottom:12px}.c div:first-child{display:flex;justify-content:space-between;font-weight:700;font-size:16px}.c.win div:first-child{font-weight:900}
+.bar{display:flex;height:16px;border-radius:5px;overflow:hidden;background:var(--tint)}.bar i{display:block;background:var(--slip)}.bar i+i{background:var(--rare)}
+.keyline{font-size:14.5px;color:var(--soft);margin-top:auto}.keyline b{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 0;background:var(--slip)}.keyline b+span+b{background:var(--rare);margin-left:12px}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;margin-top:24px}.four p,.ways p{font-size:16px;margin:6px 0 0}
+.ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 48px;margin-top:22px}
+kbd{font:800 15px/1 Nunito,Arial,sans-serif;display:inline-block;padding:7px 11px;border-radius:7px;background:#fff;color:#231410;box-shadow:0 3px 0 #d9a999,0 0 0 1px #f0d3c9;margin:0 3px 6px 0}
+code{font:600 .92em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.r{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 24px;padding:14px 0;border-bottom:1px solid var(--line);align-items:center}.r b{font-weight:800}.r small{display:block;font-size:14.5px;color:var(--soft)}
+.v{display:grid;grid-template-columns:4.6em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-size:15px}.v u{display:block;height:14px;border-radius:4px;background:var(--rare)}.v.me{font-weight:900}.v.me u{background:var(--slip)}.v span:last-child{text-align:right}
+table{border-collapse:collapse;width:100%;font-size:16px;margin-top:16px}th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:1px solid var(--line)}th{font-size:14.5px;color:var(--soft)}td:first-child{font-weight:800}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 48px}.two ul,.next ol{padding-left:20px;margin:10px 0 0}.two li{margin-bottom:8px}.ok{color:var(--ok)}.no{color:var(--no)}
+.next{background:var(--field);color:var(--deep)}.next li{margin-bottom:12px;max-width:70ch}
+@media(max-width:860px){.top,.show,.two{grid-template-columns:minmax(0,1fr)}.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.four,.ways,.r{grid-template-columns:minmax(0,1fr)}.board{padding:8px;border-radius:12px}table{font-size:15px}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="in">
+  <div class="top"><h1>How Smudge reads messy typing</h1>
+  <p>Autocorrect on the Mac sucks. The swipe keyboard on a phone gets most words right. Smudge brings the swipe idea to the keys you press. Pick a word to see how it decides.</p></div>
+  <div class="pick" id="pick" role="group" aria-label="Typed words"></div>
+  <div class="show"><div class="board"><svg id="kb" viewBox="0 0 640 206" role="img" aria-label="Keyboard showing the keys that were hit"></svg></div>
+  <div class="weigh" aria-live="polite"><h3 id="res"></h3><p id="why"></p><div id="cands"></div><div class="keyline"><b></b><span>finger slips</span><b></b><span>how rare the word is here. Shortest bar wins.</span></div></div></div>
+</div></header>
+
+<section class="band"><div class="in">
+  <h2>It judges the whole word, not each letter</h2>
+  <p>A phone never asks which exact keys you touched. It asks which word best explains the path. Smudge asks the same thing when you press space or return.</p>
+  <div class="four">
+    <div><h3>Where your fingers landed</h3><p>A key next to the right one is a small slip. A key across the board is a big one. Swapped, doubled and skipped letters each have their own cost.</p></div>
+    <div><h3>The first letter</h3><p>It counts most, as in a swipe. Reading a different first letter costs a lot extra.</p></div>
+    <div><h3>How common the word is</h3><p>It weighs about 84,000 words. When two fit equally well, the everyday one wins, and words you use a lot count extra.</p></div>
+    <div><h3>The word before</h3><p>After “it”, <code>im</code> is “in”. After “because”, it is “I'm”.</p></div>
+  </div>
+</div></section>
+
+<section class="band tint"><div class="in">
+  <h2>When you want a word exactly as typed</h2>
+  <div class="ways">
+    <div><kbd>Shift</kbd><kbd>Space</kbd><p>Press this in place of space, and that word stays as it is.</p></div>
+    <div><kbd>"teh"</kbd><p>A single word inside quotes is never touched.</p></div>
+    <div><kbd>Backspace</kbd><p>Right after a fix, it brings back what you typed, for this time only. Undo the same word a second time and Smudge keeps it for good.</p></div>
+    <div><kbd>My words</kbd><p>A list in the menu of words to leave alone. An unknown word that Smudge leaves alone three times joins it by itself.</p></div>
+  </div>
+  <h3 style="margin-top:36px">Rules go the other way: always change this</h3>
+  <p style="margin-top:8px">“My rules” in the menu holds lines such as <code>i = I</code>, <code>monday = Monday</code> or <code>omw = on my way</code>. The first two are already there. Add your own and switch apps; they apply right away.</p>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Against Apple's autocorrect</h2>
+  <p>Share of mistyped words turned into the right word, when both get the same list. The slips in the first two rows were made by a program, so real typing will differ. Apple was scored on the first 500 words of each list, because it is slow to ask.</p>
+  <div id="score"></div>
+</div></section>
+
+<section class="band tint"><div class="in">
+  <h2>Knowing your words matters most</h2>
+  <p>Tested on real typing, the bigger problem was not missed typos. It was good words being changed: “worktree” became “worker”, and names turned into ordinary words. So Smudge now reads a profile of the words you use and how often. It learned from older prompts and was checked on newer ones.</p>
+  <div class="r"><div><b>Good words wrongly changed</b><small>out of 38,500</small></div><div><div class="v"><span>Before</span><u style="width:100%"></u><span>264</span></div><div class="v me"><span>After</span><u style="width:28.4%"></u><span>75</span></div></div></div>
+  <p style="margin-top:18px">Changing the cost of each slip to match one person's fingers was tried too. It did not help on newer typing, so it was left out.</p>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>When it holds back</h2>
+  <table><thead><tr><th>Situation</th><th>What Smudge does</th></tr></thead><tbody>
+  <tr><td>A real word, but the wrong one</td><td>Usually leaves it. “form” for “from” stays, because both are words.</td></tr>
+  <tr><td>Names, code, paths, capitals like API</td><td>Mostly leaves them. A name that looks like a common word can still be changed; undo it.</td></tr>
+  <tr><td>Nothing fits well enough</td><td>Leaves what you typed.</td></tr>
+  <tr><td>Terminal</td><td>Works only in Claude Code's prompt box, and skips lines starting with <code>/</code> or <code>!</code>. If it can't see the box it leaves the word and lists it in the menu as held back.</td></tr>
+  <tr><td>You clicked into the middle of text</td><td>Leaves the first word unless it can see that nothing is attached in front of it.</td></tr>
+  <tr><td>Password fields</td><td>macOS hides these keys from Smudge.</td></tr>
+  </tbody></table>
+</div></section>
+
+<section class="band tint"><div class="in two">
+  <div><h2 class="ok">Tested</h2><ul>
+    <li>60 automatic checks on fixing, undo, rules, keeping words and the typing profile</li>
+    <li>One person's real typing: 645 typos and 38,500 good words from prompts it had not learned from. About 96% of the typos came out right, judged by hand, which is likely a little generous</li>
+    <li>A fix and its undo landing in iTerm, once, while it was being used</li>
+    <li>Finding Claude's prompt box in a real iTerm window</li>
+    <li>Delay per key on this Mac: typically 0.5 ms, 28 ms at worst, over 30 test keys</li></ul></div>
+  <div><h2 class="no">Not checked yet</h2><ul>
+    <li>Browsers, WhatsApp, Slack, Google Docs</li>
+    <li>Very long prompts in Claude Code. Two fixes were lost in one; the likely cause is handled but not confirmed</li>
+    <li>Keyboard layouts other than US</li></ul></div>
+</div></section>
+
+<section class="band next"><div class="in">
+  <h2>How to make it better</h2>
+  <ol>
+    <li><b>Keep the profile fresh by itself.</b> It was made once from past prompts. It could keep learning from the fixes you keep and undo, only on this Mac.</li>
+    <li><b>Wait for the next word.</b> “form the” against “from the” only becomes clear one word later.</li>
+    <li><b>Ask a small language model on this Mac</b> when two words are close, such as “allied” and “allowed”.</li>
+  </ol>
+</div></section>
+
+<script>{
+const $=i=>document.getElementById(i);
+// typed, word before, result, why, [word, slips, rarity] measured from the app, letters meant but not hit
+const cases=[
+["hrllo","","hello","R sits right beside E, so this is one small slip.",[["hello",2.7,4],["hell",6.2,4.2],["he'll",6.8,4.3]],"e"],
+["imporve","we","improve","All the right keys, two of them in the wrong order. That is the cheapest slip there is.",[["improve",1.9,4.4],["improved",3.8,5.3],["improves",3.8,6.1]],""],
+["im","it","in","After “it”, the word “in” is so likely that it beats the missed apostrophe.",[["in",2.7,2.1],["I'm",.6,5]],"n"],
+["im","because","I'm","Same two keys. After “because”, “I'm” wins.",[["I'm",.6,3.3],["in",2.7,2.4]],""],
+["autocreccetion","like","autocorrection","Several slips, but nothing else comes close, and long words get more room.",[["autocorrection",10.7,6.2],["autocorrections",12.6,6.2],["autocorrelation",14.8,7.5]],""],
+["alled","","allied","“allowed” was meant, but one skipped letter beats two. Still a miss. Undo brings back your typing.",[["allied",1.8,5.8],["called",4.4,4.1],["allowed",3.8,4.8]],"ow"],
+["kubectl","","","No word is near enough, so it stays as typed.",[],""]];
+const pos={};[["qwertyuiop",0],["asdfghjkl",.25],["zxcvbnm",.75]].forEach(([r,o],y)=>[...r].forEach((c,i)=>pos[c]=[(i+o)*62+36,y*66+34]));
+const keys=(w,want)=>{const pts=[...w].map(c=>pos[c]);
+return Object.entries(pos).map(([c,[x,y]])=>`<g class="k ${w.includes(c)?'hit':want.includes(c)?'want':''}"><rect class="lip" x="${x-28}" y="${y-24}" width="56" height="58" rx="10"/><rect x="${x-28}" y="${y-28}" width="56" height="56" rx="10"/><text x="${x}" y="${y+8}">${c.toUpperCase()}</text></g>`).join('')+`<polyline class="trail" points="${pts.map(p=>[p[0],p[1]+19].join()).join(' ')}"/>`};
+const show=n=>{const[w,b,r,why,cs,want]=cases[n];
+$('pick').innerHTML=cases.map((c,i)=>`<button type="button" id="w-${i}" aria-pressed="${i===n}">${c[1]?c[1]+' ':''}${c[0]}</button>`).join('');
+$('kb').innerHTML=keys(w,want);$('res').textContent=r?`${w} → ${r}`:`${w} stays`;$('why').textContent=why;
+$('cands').innerHTML=cs.map((c,i)=>`<div class="c ${i?'':'win'}"><div><span>${c[0]}</span><span>${(c[1]+c[2]).toFixed(1)}</span></div><div class="bar"><i style="width:${c[1]/23*100}%"></i><i style="width:${c[2]/23*100}%"></i></div></div>`).join('')};
+$('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const n=+b.id.slice(2);show(n);$('w-'+n).focus()});show(1);
+const score=[
+["One slip in a word","made by a program, in real sentences",92.9,84.6,100],
+["Two slips in a word","made by a program, words of 6+ letters",85.0,62.6,100],
+["Real typos from Wikipedia","mostly small mistakes",85.6,80.0,100],
+["Very bad spellers","people guessing at the spelling",43.7,41.6,100],
+["Good words wrongly changed","lower is better; bars drawn 100 times larger",0.3,0.5,1]];
+$('score').innerHTML=score.map(([t,s,a,b,m])=>`<div class="r"><div><b>${t}</b><small>${s}</small></div><div>${[['Smudge',a,'me'],['Apple',b,'']].map(([k,v,c])=>`<div class="v ${c}"><span>${k}</span><u style="width:${v/m*100}%"></u><span>${v}%</span></div>`).join('')}</div></div>`).join('');
+}</script>
+</body>
+</html>

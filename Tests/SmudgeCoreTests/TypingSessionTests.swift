@@ -1,0 +1,152 @@
+import XCTest
+@testable import SmudgeCore
+
+/// Plays keys through a session into a string, the way a text field would receive them.
+final class Field {
+    let session: TypingSession
+    var text = ""
+    var clock = 0.0
+    init(personal: PersonalWords = PersonalWords(file: nil), rules: Rules = Rules(text: ""), before: String = "") {
+        session = TypingSession(decoder: sharedDecoder, personal: personal, rules: rules)
+        text = before
+    }
+    func apply(_ e: Edit) { text.removeLast(e.delete); text += e.insert }
+    @discardableResult func type(_ keys: String) -> Field {
+        for c in keys {
+            clock += 0.12
+            if c == "⌫" {
+                if let undo = session.backspace() { apply(undo) } else if !text.isEmpty { text.removeLast() }
+            } else if c == "␣" {                      // shift-space
+                if let e = session.boundary(" ", keep: true) { apply(e) }
+                text.append(" ")
+            } else if c == " " || c == "\n" {
+                if let e = session.boundary(c) { apply(e) }
+                text.append(c)
+            } else { session.key(c, at: clock); text.append(c) }
+        }
+        return self
+    }
+}
+
+final class TypingSessionTests: XCTestCase {
+    func testFixesEachWordAsItsSpaceIsTyped() {
+        XCTAssertEqual(Field().type("i wll type on teh keybord ").text, "i will type on the keyboard ")
+    }
+    func testNothingChangesBeforeTheWordIsFinished() {
+        XCTAssertEqual(Field().type("teh").text, "teh")
+    }
+    func testPunctuationStaysAround() {
+        XCTAssertEqual(Field().type("(teh keybord), waht? ").text, "(the keyboard), what? ")
+    }
+    func testReturnFixesTheLastWordFirst() {
+        XCTAssertEqual(Field().type("good mornibg\n").text, "good morning\n")
+    }
+    func testBackspaceRightAfterAFixBringsBackWhatWasTyped() {
+        XCTAssertEqual(Field().type("see teh ⌫").text, "see teh ")
+    }
+    func testOneUndoIsJustForThisTime() {
+        XCTAssertEqual(Field().type("teh ⌫and teh ").text, "teh and the ")
+    }
+    func testUndoingTheSameWordTwiceKeepsItForGood() {
+        XCTAssertEqual(Field().type("teh ⌫teh ⌫teh ").text, "teh teh teh ")
+    }
+    func testShiftSpaceKeepsTheWordAsTyped() {
+        XCTAssertEqual(Field().type("say teh␣then teh ").text, "say teh then the ")
+    }
+    func testAWordInQuotesIsKeptAsTyped() {
+        XCTAssertEqual(Field(rules: .standard).type("write \"teh\" and 'i' (teh) ").text, "write \"teh\" and 'i' (the) ")
+    }
+    func testStandardRulesCapitaliseIAndDays() {
+        XCTAssertEqual(Field(rules: .standard).type("i think i am free on monday, i'm sure ").text,
+                       "I think I am free on Monday, I'm sure ")
+    }
+    func testRulesApplyToAFixedWordToo() {
+        XCTAssertEqual(Field(rules: .standard).type("see you on wednesdya ").text, "see you on Wednesday ")
+    }
+    func testYourOwnRules() {
+        let rules = Rules(text: "# comment\nomw = on my way\n\nbad line\nupi = UPI")
+        XCTAssertEqual(Field(rules: rules).type("omw with upi UPI ").text, "on my way with UPI UPI ")
+    }
+    func testBackspaceLaterJustDeletes() {
+        XCTAssertEqual(Field().type("teh c⌫⌫").text, "the")
+    }
+    func testBackspacingIntoAWordAndRetypingIsFollowed() {
+        XCTAssertEqual(Field().type("keybx⌫ord ").text, "keyboard ")
+    }
+    func testUndoDoesNotReachPastReturn() {
+        XCTAssertEqual(Field().type("teh\n⌫").text, "the")
+    }
+    func testWordAlreadyStartedBeforeWeWereWatchingIsLeftAlone() {
+        let f = Field(before: "some")
+        f.session.reset(startIsClean: false)
+        XCTAssertEqual(f.type("thng teh ").text, "somethng the ")
+    }
+    func testUnseenStartIsFixedWhenTheAppConfirmsIt() {
+        let f = Field()
+        f.session.reset(startIsClean: false)
+        f.session.confirmStart = { $0 == "teh" }
+        XCTAssertEqual(f.type("teh ").text, "the ")
+    }
+    func testCommandLinesAreLeftAloneWhenAsked() {
+        let f = Field()
+        f.session.commandPrefixes = ["/", "!"]
+        XCTAssertEqual(f.type("!grpe teh ").text, "!grpe teh ")
+        XCTAssertEqual(Field().type("/hlep teh ").text, "/hlep the ")
+    }
+    func testPathsUrlsAndFlagsAreLeftAlone() {
+        let line = "src/teh.ts foo.teh teh_x --hlep http://teh.cm "
+        XCTAssertEqual(Field().type(line).text, line)
+    }
+    func testAnUnknownWordUsedThreeTimesIsLearned() {
+        let personal = PersonalWords(file: nil)
+        Field(personal: personal).type("zorblax zorblax ")
+        XCTAssertFalse(personal.contains("zorblax"))
+        Field(personal: personal).type("zorblax ")
+        XCTAssertTrue(personal.contains("zorblax"))
+    }
+    func testLearnedWordsSurviveARestart() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        PersonalWords(file: file).learn("Axdom")
+        XCTAssertTrue(PersonalWords(file: file).contains("axdom"))
+    }
+    func testOptionBackspaceForgetsTheWholeWord() {
+        let f = Field().type("good xx")
+        f.session.deleteWord(); f.text = "good "
+        XCTAssertEqual(f.type("mornibg ").text, "good morning ")
+    }
+
+    func testShiftHeldTooLongInASentence() {
+        XCTAssertEqual(Field(rules: .standard).type("WHy is that? ANd the PRs/\n").text, "Why is that? And the PRs?\n")
+    }
+
+    // MARK: "/" and ">" typed for "?"
+
+    func testSlashOrGreaterThanEndingAMessageBecomesAQuestionMark() {
+        XCTAssertEqual(Field().type("what say/\n").text, "what say?\n")
+        XCTAssertEqual(Field().type("what do you mean>\n").text, "what do you mean?\n")
+    }
+    func testTheWordBeforeItIsFixedToo() {
+        XCTAssertEqual(Field().type("can i close the sesssion/\n").text, "can i close the session?\n")
+        XCTAssertEqual(Field().type("is it on teh> ").text, "is it on the? ")
+    }
+    func testGreaterThanInsideALineToo() {
+        XCTAssertEqual(Field().type("is that right> because ").text, "is that right? because ")
+    }
+    func testSlashInsideALineIsLeftAlone() {
+        XCTAssertEqual(Field().type("switch to dev/ and test ").text, "switch to dev/ and test ")
+    }
+    func testFoldersTagsAndArrowsAreLeftAlone() {
+        for line in ["look in src/\n", "check apps/web/\n", "open localhost/\n", "src/\n", "clone <repo name>\n", "a -> b =>\n", "go to ~/docs/\n",
+                     "cd project/\n"] {
+            XCTAssertEqual(Field().type(line).text, line)
+        }
+    }
+    func testQuestionMarkFixCanBeUndoneAndKept() {
+        XCTAssertEqual(Field().type("is it right> ⌫").text, "is it right> ")
+        let personal = PersonalWords(file: nil)
+        Field(personal: personal).type("is it right> ⌫or right> ⌫")
+        XCTAssertFalse(personal.contains("right"))
+        XCTAssertEqual(Field(personal: personal).type("is it right> ").text, "is it right> ")
+    }
+}

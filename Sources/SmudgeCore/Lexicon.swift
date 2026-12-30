@@ -1,0 +1,115 @@
+import Foundation
+
+/// Words with their -ln probability, a trie over them, and -ln P(next | previous) for common pairs.
+public struct Lexicon {
+    private(set) var words: [String] = []
+    private(set) var cost: [Float] = []
+    private var ids: [String: Int32] = [:]
+    private var pairs: [UInt64: Float] = [:]
+
+    /// Trie, stored flat: node 0 is the root.
+    struct Node {
+        var firstChild: Int32 = -1, nextSibling: Int32 = -1, word: Int32 = -1
+        var cheapest: Float = .infinity       // most common word at or below this node
+        var symbol: UInt8 = 0
+    }
+    private(set) var nodes: [Node] = [Node()]
+
+    public static func bundled() throws -> Lexicon {
+        let name = "Smudge_SmudgeCore.bundle"
+        // Inside Smudge.app the data sits in Contents/Resources; during development SwiftPM places it.
+        let packaged = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent(name)) }
+        let bundle = packaged ?? Bundle.module
+        guard let w = bundle.url(forResource: "lexicon", withExtension: "tsv"),
+              let b = bundle.url(forResource: "bigrams", withExtension: "tsv") else { throw CocoaError(.fileNoSuchFile) }
+        return Lexicon(words: try Data(contentsOf: w), pairs: try Data(contentsOf: b))
+    }
+
+    init(words wordData: Data, pairs pairData: Data) {
+        Self.rows(wordData) { f in
+            if f.count == 2, let c = Float(f[1]) { add(String(f[0]), cost: c) }
+        }
+        pairs.reserveCapacity(250_000)
+        Self.rows(pairData) { f in
+            if f.count == 3, let c = Float(f[2]), let a = ids[String(f[0])], let b = ids[String(f[1])] {
+                pairs[Self.key(a, b)] = c
+            }
+        }
+    }
+
+    private static func rows(_ data: Data, _ body: ([Substring]) -> Void) {
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            body(line.split(separator: "\t"))
+        }
+    }
+
+    private static func key(_ a: Int32, _ b: Int32) -> UInt64 { UInt64(UInt32(a)) << 32 | UInt64(UInt32(b)) }
+
+    private mutating func add(_ word: String, cost c: Float) {
+        guard ids[word] == nil else { return }
+        let id = Int32(words.count)
+        words.append(word); cost.append(c); ids[word] = id
+        let path = word.utf8.compactMap(Keyboard.index)
+        guard path.count == word.utf8.count else { return }
+        var node = 0
+        for s in path {
+            var child = nodes[node].firstChild
+            while child >= 0, nodes[Int(child)].symbol != UInt8(s) { child = nodes[Int(child)].nextSibling }
+            if child < 0 {
+                child = Int32(nodes.count)
+                nodes.append(Node(nextSibling: nodes[node].firstChild, symbol: UInt8(s)))
+                nodes[node].firstChild = child
+            }
+            node = Int(child)
+            nodes[node].cheapest = min(nodes[node].cheapest, c)
+        }
+        nodes[node].word = id
+    }
+
+    /// Mixes in how often its owner uses each word and word pair. New words become words like any other.
+    mutating func personalise(words mine: [String: Double], pairs minePairs: [(String, String, Double)]) {
+        let total = mine.values.reduce(0, +)
+        guard total > 0 else { return }
+        let share = 0.4 * min(1, total / 5000)          // a small sample says little
+        for (word, count) in mine {
+            let p = share * count / total
+            if let id = ids[word] {
+                let c = Float(-log((1 - share) * exp(-Double(cost[Int(id)])) + p))
+                cost[Int(id)] = c
+                var node = 0
+                for s in word.utf8.compactMap(Keyboard.index) {
+                    var child = nodes[node].firstChild
+                    while child >= 0, nodes[Int(child)].symbol != UInt8(s) { child = nodes[Int(child)].nextSibling }
+                    guard child >= 0 else { break }
+                    node = Int(child); nodes[node].cheapest = min(nodes[node].cheapest, c)
+                }
+            } else {
+                add(word, cost: Float(-log(max(p, 4e-6))))
+            }
+        }
+        for (a, b, count) in minePairs {
+            guard let x = ids[a], let y = ids[b], let uses = mine[a] else { continue }
+            let p = count / (uses + 10), key = Self.key(x, y)
+            let known = pairs[key].map { exp(-Double($0)) } ?? 0
+            pairs[key] = Float(-log(max(0.6 * known + 0.4 * min(p, 1), 1e-9)))
+        }
+    }
+
+    func id(_ word: String) -> Int32? { ids[word] }
+
+    /// -ln P(word | previous), mixing the pair statistic with the plain word frequency.
+    func cost(_ word: Int32, after previous: Int32?) -> Double {
+        let alone = Double(cost[Int(word)])
+        guard let previous else { return alone }
+        var pair = pairs[Self.key(previous, word)].map(Double.init)
+        // The pair data has no contractions: "I'm" follows whatever "I" follows.
+        if pair == nil, words[Int(word)].hasPrefix("i'"), let i = ids["i"] {
+            pair = Double(pairs[Self.key(previous, i)] ?? cost[Int(i)] + 2) + alone - Double(cost[Int(i)])
+            return pair!
+        }
+        guard let pair else { return alone }
+        return -log(0.7 * exp(-pair) + 0.3 * exp(-alone))
+    }
+
+    func hasPair(_ a: Int32, _ b: Int32) -> Bool { pairs[Self.key(a, b)] != nil }
+}

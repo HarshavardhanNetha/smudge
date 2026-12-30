@@ -1,0 +1,146 @@
+import Foundation
+
+/// What to do to the text left of the cursor: delete this many characters, then type this.
+public struct Edit: Equatable {
+    public let delete: Int
+    public let insert: String
+}
+
+/// Follows the text being typed since the last time the cursor moved, and decides what to fix as each word ends.
+public final class TypingSession {
+    /// Asked when a word began right after the cursor jumped somewhere: is it really a whole word there?
+    public var confirmStart: (String) -> Bool = { _ in false }
+    /// Lines starting with one of these are commands and are left alone.
+    public var commandPrefixes: Set<Character> = []
+    public private(set) var lastFix: (typed: String, fixed: String)?
+
+    private let decoder: Decoder
+    private let personal: PersonalWords
+    public var rules: Rules
+    private var line: [Character] = []
+    private var times: [Double] = []
+    private var startIsClean = true
+    private var undo: (typed: String, shown: String, word: String)?
+
+    public init(decoder: Decoder, personal: PersonalWords, rules: Rules = .standard) {
+        self.decoder = decoder; self.personal = personal; self.rules = rules
+    }
+
+    public func key(_ c: Character, at time: Double) {
+        undo = nil
+        line.append(c); times.append(time)
+        if line.count > 600 {            // far more than the previous word is ever needed
+            line.removeFirst(300); times.removeFirst(300); startIsClean = false
+        }
+    }
+
+    /// The cursor moved, or the field changed. `startIsClean` means nothing touches the cursor on the left.
+    public func reset(startIsClean: Bool) {
+        line.removeAll(); times.removeAll(); undo = nil
+        self.startIsClean = startIsClean
+    }
+
+    /// Call for backspace. A returned edit replaces the backspace: it puts back what was typed.
+    public func backspace() -> Edit? {
+        if let u = undo {
+            undo = nil
+            line.removeLast(u.shown.count); times.removeLast(u.shown.count)
+            append(u.typed)
+            personal.undid(u.word)
+            return Self.edit(from: u.shown, to: u.typed)
+        }
+        if line.isEmpty { startIsClean = false } else { line.removeLast(); times.removeLast() }
+        return nil
+    }
+
+    public func deleteWord() {
+        undo = nil
+        if line.isEmpty { startIsClean = false }
+        while line.last?.isWhitespace == true { line.removeLast(); times.removeLast() }
+        while let c = line.last, !c.isWhitespace { line.removeLast(); times.removeLast() }
+    }
+
+    /// Call when a space or return is pressed, before it reaches the app. A returned edit goes in first.
+    /// `keep` leaves the word exactly as typed.
+    public func boundary(_ space: Character, keep: Bool = false) -> Edit? {
+        undo = nil
+        let start = (line.lastIndex(where: \.isWhitespace) ?? -1) + 1
+        let chunk = line[start...]
+        var fix: Edit?
+        if !keep, !chunk.isEmpty, let (word, fixed, shown) = correction(chunk, start: start, endsLine: space.isNewline) {
+            let typed = String(chunk)
+            fix = Self.edit(from: typed, to: shown)
+            line.removeSubrange(start...); times.removeSubrange(start...)
+            append(shown)
+            lastFix = (word, fixed)
+            undo = (typed + String(space), shown + String(space), word)
+        }
+        append(String(space))
+        if space.isNewline { reset(startIsClean: true) }
+        return fix
+    }
+
+    // MARK: -
+
+    private static let quotes: Set<Character> = ["\"", "'", "“", "‘", "”", "’"]
+    private static let opening: Set<Character> = ["(", "[", "\"", "'", "“", "‘"]
+    private static let closing: Set<Character> = [".", ",", "!", "?", ";", ":", ")", "]", "\"", "'", "”", "’", "…"]
+
+    private func correction(_ chunk: ArraySlice<Character>, start: Int, endsLine: Bool) -> (word: String, fixed: String, shown: String)? {
+        if startIsClean, let first = line.first(where: { !$0.isWhitespace }), commandPrefixes.contains(first) { return nil }
+        if let mark = questionMark(chunk, start: start, endsLine: endsLine) { return mark }
+        let head = chunk.prefix(while: Self.opening.contains)
+        var core = chunk.dropFirst(head.count)
+        while let c = core.last, Self.closing.contains(c) { core.removeLast() }
+        guard !core.isEmpty else { return nil }
+        if head.contains(where: Self.quotes.contains), chunk[core.endIndex...].contains(where: Self.quotes.contains) { return nil }
+        let word = String(core)
+        guard !personal.contains(word), !(word.hasSuffix("'s") && personal.contains(String(word.dropLast(2)))) else { return nil }
+
+        let gaps = core.indices.map { $0 > core.startIndex ? times[$0] - times[$0 - 1] : 1 }
+        let decoded = rules.apply(word) == nil ? decoder.correct(word, previous: previousWord(before: start), gaps: gaps) : nil
+        guard let fixed = rules.apply(decoded ?? word) ?? decoded else {
+            if word.count > 2, word.allSatisfy({ $0.isASCII && $0.isLetter }), !decoder.isKnown(word) { personal.saw(word) }
+            return nil
+        }
+        guard start > 0 || startIsClean || confirmStart(String(chunk)) else { return nil }
+        return (word, fixed, String(head) + fixed + String(chunk[core.endIndex...]))
+    }
+
+    private static let folders: Set<String> = ["src", "lib", "libs", "docs", "doc", "apps", "app", "dist", "build", "bin", "etc", "tmp",
+        "var", "usr", "test", "tests", "scripts", "assets", "public", "packages", "components", "pages", "utils", "config", "api"]
+    private static let folderCommands: Set<String> = ["cd", "ls", "mkdir", "rm", "cp", "mv", "open", "cat", "in", "into", "under", "folder", "directory"]
+
+    /// "/" is "?" without shift and ">" is the key beside it: "what say/" means "what say?".
+    /// A "/" counts only at the end of the line, where a folder name is rare.
+    private func questionMark(_ chunk: ArraySlice<Character>, start: Int, endsLine: Bool) -> (word: String, fixed: String, shown: String)? {
+        guard let last = chunk.last, last == ">" || (last == "/" && endsLine), start > 0, !line[..<start].contains("<") else { return nil }
+        let body = chunk.dropLast(), typed = String(chunk), word = body.drop(while: Self.opening.contains)
+        guard !word.isEmpty, word.allSatisfy({ $0.isASCII && $0.isLetter || $0 == "'" || $0 == ";" }), !personal.contains(typed) else { return nil }
+        if last == "/" {
+            let before = line[..<start].split(whereSeparator: \.isWhitespace).last.map { String($0).lowercased() } ?? ""
+            if before.isEmpty || Self.folders.contains(String(word).lowercased()) || Self.folderCommands.contains(before) { return nil }
+        }
+        let inner = correction(body, start: start, endsLine: false)?.shown ?? String(body)
+        return (typed, inner + "?", inner + "?")
+    }
+
+    /// The word before, unless a sentence ended in between.
+    private func previousWord(before start: Int) -> String? {
+        guard let end = line[..<start].lastIndex(where: { !$0.isWhitespace }) else { return nil }
+        let from = (line[...end].lastIndex(where: \.isWhitespace) ?? -1) + 1
+        let word = line[from...end]
+        if let last = word.last, ".!?:".contains(last) { return nil }
+        return String(word.drop(while: Self.opening.contains)).trimmingCharacters(in: CharacterSet(charactersIn: ",;)]\"'”’"))
+    }
+
+    private func append(_ s: String) {
+        for c in s { line.append(c); times.append((times.last ?? 0) + 1) }
+    }
+
+    /// Only retype from the first letter that differs.
+    private static func edit(from old: String, to new: String) -> Edit {
+        let same = zip(old, new).prefix { $0 == $1 }.count
+        return Edit(delete: old.count - same, insert: String(new.dropFirst(same)))
+    }
+}
