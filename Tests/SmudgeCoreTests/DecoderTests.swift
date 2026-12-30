@@ -128,6 +128,10 @@ final class DecoderTests: XCTestCase {
         XCTAssertEqual(fix("nd", after: "access"), "and")
         for w in ["fr", "hr", "md", "bg", "px"] { XCTAssertNil(sharedDecoder.correct(w, previous: "the"), w) }
     }
+    func testTwoLetterWordWithTheFirstKeyOff() {
+        XCTAssertEqual(fix("ny", after: "recreate"), "my")
+        XCTAssertEqual(fix("nd", after: "access"), "and")
+    }
     func testCodeLikeTokensAreLeftAlone() {
         for w in ["fooBar", "foo_bar", "v2", "a/b", "user@x", "TEH", "--hlep", "sooooo"] {
             XCTAssertNil(sharedDecoder.correct(w, previous: nil), w)

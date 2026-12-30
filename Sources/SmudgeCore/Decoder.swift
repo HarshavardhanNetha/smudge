@@ -186,7 +186,7 @@ public final class Decoder {
         if meant.count == 3, lexicon.cost[Int(id)] < 4.5 {       // "nd" for "and": only the commonest words
             return meant.indices.contains { i in meant.enumerated().filter { $0.offset != i }.map(\.element) == hit }
         }
-        guard meant.count == 2, let before, lexicon.hasPair(before, id) else { return false }
+        guard meant.count == 2, lexicon.cost[Int(id)] < 6.2 || before.map({ lexicon.hasPair($0, id) }) == true else { return false }
         let moved = zip(meant, hit).filter { $0 != $1 }
         guard moved.count == 1, let a = Keyboard.index(moved[0].0), let b = Keyboard.index(moved[0].1) else { return false }
         return Keyboard.neighbour[a * Keyboard.symbols + b]
@@ -291,7 +291,8 @@ private struct Slips {
             if i > 0 {
                 let k = keys[i - 1]
                 var sub = substitution[k * S + letter]
-                if depth == 0, sub > 0 { sub += tuning.firstLetter }
+                // In a two-letter word the first key is no better aimed than the second: "ny" is "my".
+                if depth == 0, sub > 0 { sub += n == 2 ? min(1, tuning.firstLetter) : tuning.firstLetter }
                 c = min(c, rows[up + i - 1] + sub, rows[row + i - 1] + extra[i - 1])
                 if i > 1, depth > 0, k == last, keys[i - 2] == letter, k != letter {
                     c = min(c, rows[up2 + i - 2] + tuning.swap + (depth == 1 ? tuning.firstLetter / 2 : 0))
