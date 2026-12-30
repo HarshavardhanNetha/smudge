@@ -13,7 +13,7 @@ public struct Tuning {
     public var swap = 1.9
     public var firstLetter = 2.5        // like a swipe, the starting key is the most trusted
     public var missedSpace = 3.0
-    public var unknownWord = 14.2       // what a word we don't know costs if left as typed
+    public var unknownWord = 14.6       // what a word we don't know costs if left as typed
     public var unknownPerMissing = 1.1  // short unknown words are more often abbreviations
     public var unknownPerExtra = 0.6    // long unknown words are rarely meant, and have room for more slips
     public var nameBonus = 5.9          // capitalised unknown words are usually names
@@ -183,6 +183,9 @@ public final class Decoder {
         let meant = lexicon.words[Int(id)].utf8.filter { $0 != 39 }
         let hit = Array(typed.utf8)
         if meant.sorted() == hit.sorted() { return true }
+        if meant.count == 3, lexicon.cost[Int(id)] < 4.5 {       // "nd" for "and": only the commonest words
+            return meant.indices.contains { i in meant.enumerated().filter { $0.offset != i }.map(\.element) == hit }
+        }
         guard meant.count == 2, let before, lexicon.hasPair(before, id) else { return false }
         let moved = zip(meant, hit).filter { $0 != $1 }
         guard moved.count == 1, let a = Keyboard.index(moved[0].0), let b = Keyboard.index(moved[0].1) else { return false }
@@ -205,7 +208,8 @@ public final class Decoder {
     private func search(_ keys: [Int], gaps: [Double]?, hasContext: Bool, limit: () -> Double, visit: (Int32, Double) -> Void) {
         let costs = Slips(keys, gaps: gaps, tuning: tuning)
         let n = keys.count, width = n + 1, depthLimit = n + 6
-        let most = tuning.budgetBase + tuning.budgetPerKey * Double(n)
+        // Two letters have little room, but one missing from the front ("nd") must still fit.
+        let most = max(tuning.budgetBase + tuning.budgetPerKey * Double(n), tuning.omission + tuning.firstLetter + 0.1)
         // The previous word can make a word this much likelier than its plain frequency suggests.
         let lift = hasContext ? 6.0 : 0.0
         let language = tuning.language

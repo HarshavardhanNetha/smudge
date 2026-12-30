@@ -95,6 +95,7 @@ final class DecoderTests: XCTestCase {
     func testLongWordsMayHaveMoreSlips() {
         XCTAssertEqual(fix("autocreccetion"), "autocorrection")
         XCTAssertEqual(fix("imporve"), "improve")
+        XCTAssertEqual(fix("onbserinvg", after: "been"), "observing")
         XCTAssertEqual(fix("capiral"), "capital")
     }
     func testEverydaySoftwareWordsAreKnown() {
@@ -117,6 +118,15 @@ final class DecoderTests: XCTestCase {
         for w in ["IDs", "PRs", "PR's", "GCloud", "NGrok", "JChat", "JNote", "AIish", "HROps", "VMs", "APIs", "URLs", "TVs", "GHz", "PhD", "MCPs", "LLMs", "WHY", "VSCode", "macOS"] {
             XCTAssertNil(sharedDecoder.correct(w, previous: "the"), w)
         }
+    }
+    func testMissingLastLetter() {
+        for (typed, want) in ["peopl": "people", "onboardin": "onboarding", "righ": "right", "thei": "their"] {
+            XCTAssertEqual(fix(typed), want)
+        }
+    }
+    func testVeryCommonShortWordMissingALetter() {
+        XCTAssertEqual(fix("nd", after: "access"), "and")
+        for w in ["fr", "hr", "md", "bg", "px"] { XCTAssertNil(sharedDecoder.correct(w, previous: "the"), w) }
     }
     func testCodeLikeTokensAreLeftAlone() {
         for w in ["fooBar", "foo_bar", "v2", "a/b", "user@x", "TEH", "--hlep", "sooooo"] {

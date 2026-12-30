@@ -1,5 +1,7 @@
 #!/bin/bash
-# Builds build/Smudge.app. Signed with a stable identity so the Accessibility permission survives rebuilds.
+# Builds build/Smudge.app; --install also copies it to /Applications.
+# Signed with your Apple Development certificate if you have one, so the Accessibility permission survives rebuilds.
+# Without one it is signed locally, and macOS asks for the permission again after each rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release --product Smudge
@@ -22,7 +24,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>LSUIElement</key><true/>
 </dict></plist>
 P
-ID=${SMUDGE_SIGN_ID:-$(security find-identity -v -p codesigning | grep -o '"Apple Development[^"]*"' | head -1 | tr -d '"')}
+ID=${SMUDGE_SIGN_ID:-$(security find-identity -v -p codesigning | grep -o '"Apple Development[^"]*"' | head -1 | tr -d '"' || true)}
 codesign --force --sign "${ID:--}" "$APP"
 echo "built $PWD/$APP"
 if [ "${1:-}" = "--install" ]; then ditto "$APP" /Applications/Smudge.app; echo "installed /Applications/Smudge.app"; fi

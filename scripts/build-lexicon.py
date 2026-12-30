@@ -31,7 +31,7 @@ CONTRACTIONS = {  # share of running English, per million words (chat-weighted e
  "we'd":120,"they'd":100,"that'll":60,"ain't":300,"y'all":40,"o'clock":40,"could've":20,"should've":25,"would've":25}
 CHAT = """ok okay lol lmao btw idk imo imho pls plz thx ty np fyi asap omg brb tbh wdym rn ngl afaik iirc tmrw abt bcz bcoz coz
 cuz acc accd wrt etc eta ooo wfh hmm hm haha hahaha yep nope yup nah ya yaar bro dude hey hii gonna wanna gotta kinda sorta
-lemme gimme dunno""".split()
+lemme gimme dunno fr hr""".split()
 TECH = """api apis url urls http https json yaml html css js ts sql db repo repos github gitlab git npm pnpm yarn config configs env
 auth async await backend frontend fullstack localhost docker kubernetes redis mongo mongodb postgres nginx webhook webhooks
 websocket regex cli sdk ide ui ux pdf csv png jpg svg gif mp3 vercel nextjs nodejs react typescript javascript python

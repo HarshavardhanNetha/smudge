@@ -119,7 +119,9 @@ final class KeyTap {
     private func finish(_ space: Character, _ proxy: CGEventTapProxy) -> Bool {
         let inClaude = rules.mode == .claudeOnly
         session.commandPrefixes = AppRules.terminals.contains(rules.bundle) ? ["/", "!"] : []
-        guard let edit = session.boundary(space) else { return true }
+        let edit = session.boundary(space)
+        if let note = session.note { log.notice("\(note, privacy: .public)") }
+        guard let edit else { return true }
         if inClaude {
             guard memory.allows(seen: rules.claudePrompt) else {
                 log.notice("held back, screen: \(self.rules.shape, privacy: .public)")

@@ -14,6 +14,9 @@ public final class TypingSession {
     public var commandPrefixes: Set<Character> = []
     public private(set) var lastFix: (typed: String, fixed: String)?
 
+    /// Why the last unknown word was fixed or left, for the log. Never says which word.
+    public private(set) var note: String?
+
     private let decoder: Decoder
     private let personal: PersonalWords
     public var rules: Rules
@@ -63,13 +66,14 @@ public final class TypingSession {
     /// Call when a space or return is pressed, before it reaches the app. A returned edit goes in first.
     /// `keep` leaves the word exactly as typed.
     public func boundary(_ space: Character, keep: Bool = false) -> Edit? {
-        undo = nil
+        undo = nil; note = nil
         let start = (line.lastIndex(where: \.isWhitespace) ?? -1) + 1
         let chunk = line[start...]
         var fix: Edit?
         if !keep, !chunk.isEmpty, let (word, fixed, shown) = correction(chunk, start: start, endsLine: space.isNewline) {
             let typed = String(chunk)
-            fix = Self.edit(from: typed, to: shown)
+            let edit = Self.edit(from: typed, to: shown)
+            fix = edit; note = "fixed: delete \(edit.delete), add \(edit.insert.count)"
             line.removeSubrange(start...); times.removeSubrange(start...)
             append(shown)
             lastFix = (word, fixed)
@@ -95,15 +99,25 @@ public final class TypingSession {
         guard !core.isEmpty else { return nil }
         if head.contains(where: Self.quotes.contains), chunk[core.endIndex...].contains(where: Self.quotes.contains) { return nil }
         let word = String(core)
+        // "aren't'": the apostrophe key hit once more at the end. "admins'" and closing quotes are real.
+        let tail = chunk[core.endIndex...], quoted = line[..<start].contains(where: Self.quotes.contains) || !head.isEmpty
+        if tail.first == "'", word.dropFirst().contains("'"), decoder.isKnown(word), !quoted {
+            return (word + "'", word, word + String(tail.dropFirst()))
+        }
         guard !personal.contains(word), !(word.hasSuffix("'s") && personal.contains(String(word.dropLast(2)))) else { return nil }
 
         let gaps = core.indices.map { $0 > core.startIndex ? times[$0] - times[$0 - 1] : 1 }
         let decoded = rules.apply(word) == nil ? decoder.correct(word, previous: previousWord(before: start), gaps: gaps) : nil
+        let unknown = word.allSatisfy { $0.isASCII && $0.isLetter } && !decoder.isKnown(word)
         guard let fixed = rules.apply(decoded ?? word) ?? decoded else {
+            if unknown { note = "left: nothing close enough (\(word.count) letters)" }
             if word.count > 2, word.allSatisfy({ $0.isASCII && $0.isLetter }), !decoder.isKnown(word) { personal.saw(word) }
             return nil
         }
-        guard start > 0 || startIsClean || confirmStart(String(chunk)) else { return nil }
+        guard start > 0 || startIsClean || confirmStart(String(chunk)) else {
+            note = "left: can't see how the word starts (\(word.count) letters)"
+            return nil
+        }
         return (word, fixed, String(head) + fixed + String(chunk[core.endIndex...]))
     }
 

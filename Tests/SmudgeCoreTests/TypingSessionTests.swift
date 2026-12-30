@@ -120,6 +120,27 @@ final class TypingSessionTests: XCTestCase {
         XCTAssertEqual(Field(rules: .standard).type("WHy is that? ANd the PRs/\n").text, "Why is that? And the PRs?\n")
     }
 
+    func testOnlyALastLetterToAdd() {
+        XCTAssertEqual(Field().type("how peopl are ").text, "how people are ")
+        let f = Field().type("how peopl")
+        XCTAssertEqual(f.session.boundary(" "), Edit(delete: 0, insert: "e"))
+        XCTAssertEqual(f.session.note, "fixed: delete 0, add 1")
+    }
+    func testStrayQuoteAfterAContraction() {
+        XCTAssertEqual(Field().type("they aren't' being ").text, "they aren't being ")
+        for line in ["the admins' page ", "say 'it isn't' now ", "\"we don't\" ", "its' "] { XCTAssertEqual(Field().type(line).text, line) }
+    }
+    func testNoteSaysWhyAnUnknownWordWasLeftWithoutNamingIt() {
+        let f = Field()
+        f.type("the xqzptk ")
+        XCTAssertEqual(f.session.note, "left: nothing close enough (6 letters)")
+        f.session.reset(startIsClean: false)
+        f.type("peopl ")
+        XCTAssertEqual(f.session.note, "left: can't see how the word starts (5 letters)")
+        f.type("fine ")
+        XCTAssertNil(f.session.note)
+    }
+
     // MARK: "/" and ">" typed for "?"
 
     func testSlashOrGreaterThanEndingAMessageBecomesAQuestionMark() {
