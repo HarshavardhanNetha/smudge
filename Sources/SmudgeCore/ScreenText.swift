@@ -27,6 +27,10 @@ public enum ScreenText {
         return nil
     }
 
+    /// In a browser, is the cursor in a web page? The address bar and the find box are not.
+    /// `roles` are the accessibility roles from the focused element up to its window.
+    public static func isInPage(_ roles: [String]) -> Bool { roles.contains("AXWebArea") }
+
     /// The outline of the last two lines, for the log: letters become x and digits 9.
     public static func shape(_ before: String) -> String {
         before.components(separatedBy: "\n").suffix(2).map { line in

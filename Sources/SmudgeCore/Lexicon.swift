@@ -15,14 +15,15 @@ public struct Lexicon {
     }
     private(set) var nodes: [Node] = [Node()]
 
-    public static func bundled() throws -> Lexicon {
+    public static func bundled() throws -> Lexicon { Lexicon(words: try resource("lexicon"), pairs: try resource("bigrams")) }
+
+    static func resource(_ file: String) throws -> Data {
         let name = "Smudge_SmudgeCore.bundle"
         // Inside Smudge.app the data sits in Contents/Resources; during development SwiftPM places it.
         let packaged = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent(name)) }
         let bundle = packaged ?? Bundle.module
-        guard let w = bundle.url(forResource: "lexicon", withExtension: "tsv"),
-              let b = bundle.url(forResource: "bigrams", withExtension: "tsv") else { throw CocoaError(.fileNoSuchFile) }
-        return Lexicon(words: try Data(contentsOf: w), pairs: try Data(contentsOf: b))
+        guard let url = bundle.url(forResource: file, withExtension: "tsv") else { throw CocoaError(.fileNoSuchFile) }
+        return try Data(contentsOf: url)
     }
 
     init(words wordData: Data, pairs pairData: Data) {

@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             personal = PersonalWords(file: testing ? nil : wordsFile)
             let decoder = Decoder(lexicon: try Lexicon.bundled())
+            decoder.telugu = try Telugu.bundled()
             if !testing, let mine = try? Data(contentsOf: profileFile) { decoder.personalise(mine) }
             session = TypingSession(decoder: decoder, personal: personal)
             if testing { session.rules = Rules(text: "") } else { loadRules() }

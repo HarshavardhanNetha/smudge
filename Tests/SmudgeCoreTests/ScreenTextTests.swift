@@ -2,6 +2,11 @@ import XCTest
 @testable import SmudgeCore
 
 final class ScreenTextTests: XCTestCase {
+    func testOnlyTheInsideOfAWebPageCountsAsAPage() {      // as Brave reports them
+        XCTAssertTrue(ScreenText.isInPage(["AXTextArea", "AXGroup", "AXWebArea", "AXScrollArea", "AXWindow"]))
+        XCTAssertFalse(ScreenText.isInPage(["AXTextField", "AXGroup", "AXToolbar", "AXGroup", "AXWindow"]))
+        XCTAssertFalse(ScreenText.isInPage([]))
+    }
     let rule = String(repeating: "─", count: 70)
 
     func testClaudePromptGivesTheTextBeforeTheCursor() {

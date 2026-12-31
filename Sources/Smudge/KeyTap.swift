@@ -119,7 +119,9 @@ final class KeyTap {
     private func finish(_ space: Character, _ proxy: CGEventTapProxy) -> Bool {
         let inClaude = rules.mode == .claudeOnly
         session.commandPrefixes = AppRules.terminals.contains(rules.bundle) ? ["/", "!"] : []
-        let edit = session.boundary(space)
+        // The browser's own completion moves the cursor in the address bar, so a fix there lands in the wrong place too.
+        let edit = session.boundary(space, keep: rules.maybeAddressBar)
+        if space.isNewline, rules.isBrowser { rules.cursorMoved() }      // return may have opened a page
         if let note = session.note { log.notice("\(note, privacy: .public)") }
         guard let edit else { return true }
         if inClaude {

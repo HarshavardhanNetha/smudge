@@ -22,13 +22,19 @@ public struct Tuning {
     public var realWordMargin = 6.5     // evidence needed to override a word that exists
     public var budgetBase = 1.6         // most slip a word may contain, plus this much per key
     public var budgetPerKey = 1.1
+    public var teluguWord = 0.0         // a word on the Telugu list, in a Telugu line
+    public var teluguSwitch = 2.0       // ...when nothing before it was Telugu
+    public var teluguEveryday = 6.0     // as common as "mee" or "nenu": never touched
+    public var teluguLooks = 2.0        // a word that only looks Telugu, in a Telugu line
+    public var teluguLooksSwitch = 6.0
     public init() {}
 
     nonisolated(unsafe) public static let named: [String: WritableKeyPath<Tuning, Double>] = [
         "language": \.language, "omission": \.omission, "path": \.omissionOnPath, "double": \.omissionDouble,
         "extra": \.extra, "extraN": \.extraNeighbour, "repeat": \.extraRepeat, "swap": \.swap, "first": \.firstLetter,
         "space": \.missedSpace, "unknown": \.unknownWord, "short": \.unknownPerMissing, "long": \.unknownPerExtra,
-        "name": \.nameBonus, "real": \.realWordMargin, "base": \.budgetBase, "per": \.budgetPerKey]
+        "name": \.nameBonus, "real": \.realWordMargin, "base": \.budgetBase, "per": \.budgetPerKey,
+        "teWord": \.teluguWord, "teDaily": \.teluguEveryday, "teSwitch": \.teluguSwitch, "teLooks": \.teluguLooks, "teLooksSwitch": \.teluguLooksSwitch]
 }
 
 /// Reads a typed word as noisy finger positions and finds the word most likely meant.
@@ -37,6 +43,8 @@ public final class Decoder {
 
     private(set) var lexicon: Lexicon
     public var tuning = Tuning()
+    /// Set to leave Telugu in English letters alone.
+    public var telugu: Telugu?
 
     public init(lexicon: Lexicon) { self.lexicon = lexicon }
 
@@ -59,34 +67,47 @@ public final class Decoder {
 
     public func isKnown(_ word: String) -> Bool { lexicon.id(word.lowercased()) != nil }
 
+    /// Whether the last few words have Telugu among them. Words that are also English say nothing either way.
+    public func isTelugu(_ recent: [String]) -> Bool {
+        guard let telugu else { return false }
+        return recent.suffix(6).contains { $0.count > 2 && !isKnown($0) && (telugu.cost($0) ?? 99) < 11 }
+    }
+
     /// The replacement for `typed`, or nil to leave it exactly as it is.
-    /// `gaps[i]` is the time in seconds between key i-1 and key i.
-    public func correct(_ typed: String, previous: String?, gaps: [Double]? = nil) -> String? {
+    /// `gaps[i]` is the time in seconds between key i-1 and key i. `inTelugu`: the words before it are Telugu.
+    public func correct(_ typed: String, previous: String?, gaps: [Double]? = nil, inTelugu: Bool = false) -> String? {
         // ";" sits beside the apostrophe: "shouldn;t".
         if typed.contains(";") {
             let meant = typed.replacingOccurrences(of: ";", with: "'")
             return isKnown(meant) ? Self.present(meant) : nil
         }
-        if let released = shiftReleased(typed, previous: previous, gaps: gaps) { return released }
+        if let released = shiftReleased(typed, previous: previous, gaps: gaps, inTelugu: inTelugu) { return released }
         if let single = untripled(typed) { return single }
         guard let shape = Shape(typed) else { return nil }
         let word = typed.lowercased()
         if word.hasSuffix("'s"), lexicon.id(word) == nil {
             let owner = String(typed.dropLast(2))
             if isKnown(owner) { return nil }
-            return correct(owner, previous: previous, gaps: gaps.map { Array($0.dropLast(2)) })
+            return correct(owner, previous: previous, gaps: gaps.map { Array($0.dropLast(2)) }, inTelugu: inTelugu)
                 .flatMap { $0.contains(" ") || $0.contains("'") ? nil : $0 + "'s" }
         }
         let before = previous.flatMap { lexicon.id($0.lowercased()) }
 
-        let keep: Double
+        var keep: Double
         if let id = lexicon.id(word) {
-            guard word.utf8.count > 2 else { return nil }
+            guard word.utf8.count > 2, !(inTelugu && telugu?.cost(word) != nil) else { return nil }
             keep = tuning.language * lexicon.cost(id, after: before) - tuning.realWordMargin
         } else {
             keep = tuning.unknownWord - tuning.unknownPerMissing * Double(max(0, 5 - word.utf8.count))
                 + tuning.unknownPerExtra * Double(max(0, word.utf8.count - 9))
                 - (shape == .capitalised ? tuning.nameBonus + (previous == nil ? 0 : tuning.midSentenceName) : 0)
+            if let telugu {
+                if word.utf8.count > 2 || inTelugu { keep = min(keep, tuning.language * telugu.looks(word) + (inTelugu ? tuning.teluguLooks : tuning.teluguLooksSwitch)) }
+                if let cost = telugu.cost(word) {
+                    if cost < tuning.teluguEveryday { return nil }
+                    keep = min(keep, tuning.language * cost + (inTelugu ? tuning.teluguWord : tuning.teluguSwitch))
+                }
+            }
         }
         guard let best = best(for: word, before: before, gaps: gaps,
                               limit: word.utf8.count == 2 ? min(keep, tuning.shortWordLimit) : keep), best.text != word else { return nil }
@@ -96,7 +117,7 @@ public final class Decoder {
     private static let writtenThisWay: Set<String> = ["gcloud", "ngrok", "ghz", "mhz", "khz"]
 
     /// "WHy" is shift held a moment too long. "PRs" and "IDs" are acronyms and stay.
-    private func shiftReleased(_ typed: String, previous: String?, gaps: [Double]?) -> String? {
+    private func shiftReleased(_ typed: String, previous: String?, gaps: [Double]?, inTelugu: Bool) -> String? {
         let capitals = typed.prefix { $0.isASCII && $0.isUppercase }.count
         let rest = typed.dropFirst(capitals), word = typed.lowercased()
         guard capitals >= 2, !rest.isEmpty, rest != "s", rest != "'s",
@@ -105,7 +126,7 @@ public final class Decoder {
         let plain = word.prefix(1).uppercased() + word.dropFirst()
         if isKnown(word) { return plain }
         // Also misspelled ("THsi"), but not a name built on a word ("JChat").
-        guard capitals == 2, word.count > 3, let fixed = correct(word, previous: previous, gaps: gaps),
+        guard capitals == 2, word.count > 3, let fixed = correct(word, previous: previous, gaps: gaps, inTelugu: inTelugu),
               fixed.lowercased().prefix(2) == word.prefix(2) else { return nil }
         return fixed.prefix(1).uppercased() + fixed.dropFirst()
     }

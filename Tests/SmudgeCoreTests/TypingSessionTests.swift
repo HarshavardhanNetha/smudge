@@ -50,6 +50,11 @@ final class TypingSessionTests: XCTestCase {
     func testUndoingTheSameWordTwiceKeepsItForGood() {
         XCTAssertEqual(Field().type("teh ⌫teh ⌫teh ").text, "teh teh teh ")
     }
+    func testReturnCanKeepAnAddressAsTyped() {
+        let f = Field().type("githb")
+        XCTAssertNotNil(Field().type("githb").session.boundary("\n"))
+        XCTAssertNil(f.session.boundary("\n", keep: true))
+    }
     func testShiftSpaceKeepsTheWordAsTyped() {
         XCTAssertEqual(Field().type("say teh␣then teh ").text, "say teh then the ")
     }

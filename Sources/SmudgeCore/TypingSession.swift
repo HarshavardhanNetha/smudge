@@ -107,7 +107,7 @@ public final class TypingSession {
         guard !personal.contains(word), !(word.hasSuffix("'s") && personal.contains(String(word.dropLast(2)))) else { return nil }
 
         let gaps = core.indices.map { $0 > core.startIndex ? times[$0] - times[$0 - 1] : 1 }
-        let decoded = rules.apply(word) == nil ? decoder.correct(word, previous: previousWord(before: start), gaps: gaps) : nil
+        let decoded = rules.apply(word) == nil ? decoder.correct(word, previous: previousWord(before: start), gaps: gaps, inTelugu: decoder.isTelugu(recentWords(before: start))) : nil
         let unknown = word.allSatisfy { $0.isASCII && $0.isLetter } && !decoder.isKnown(word)
         guard let fixed = rules.apply(decoded ?? word) ?? decoded else {
             if unknown { note = "left: nothing close enough (\(word.count) letters)" }
@@ -146,6 +146,11 @@ public final class TypingSession {
         let word = line[from...end]
         if let last = word.last, ".!?:".contains(last) { return nil }
         return String(word.drop(while: Self.opening.contains)).trimmingCharacters(in: CharacterSet(charactersIn: ",;)]\"'”’"))
+    }
+
+    /// The last few words on the line, whatever punctuation lies between them.
+    private func recentWords(before start: Int) -> [String] {
+        line[..<start].suffix(120).split(whereSeparator: { !($0.isLetter || $0 == "'") }).suffix(6).map { String($0) }
     }
 
     private func append(_ s: String) {

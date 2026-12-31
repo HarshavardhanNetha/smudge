@@ -12,7 +12,7 @@ WHy is that/                →   Why is that?
 A swipe keyboard never asks which exact keys you touched. It looks at the whole path and picks the word that fits best.
 Smudge does the same with ordinary typing, in almost any app, each time you press space or return.
 
-It lives in the menu bar and runs entirely on your Mac.
+It lives in the menu bar and runs entirely on your Mac. [See how it decides, with pictures](https://turntbloke.me/smudge/).
 
 ## Set it up with Claude Code
 
@@ -65,10 +65,19 @@ To fix a word, Smudge has to see the keys you press. So, plainly:
 ## Where it works
 
 - **Most apps:** on. Turn it off for any app from the menu.
+- **Browsers:** only inside web pages. The address bar is left alone.
 - **Terminals:** only inside Claude Code's prompt box, and not on lines starting with `/` or `!`. Shell commands are left alone.
 - **Code editors and password managers:** off until you turn them on.
 
-Used daily in Claude Code in iTerm. Other apps have had little testing, so tell me what breaks. English and US-style keyboards only.
+Used daily in Claude Code in iTerm. Other apps have had little testing, so tell me what breaks. US-style keyboards only.
+
+## Telugu in English letters
+
+`nenu ippudu vastunna` stays as you typed it, and a slip in an English word on the same line is still fixed:
+`nenu meetign ki vastunna` becomes `nenu meeting ki vastunna`. Smudge never fixes a slip *in* a Telugu word, because people
+spell the same word in many ways. On chat sentences kept out of the word list it changes 0.6% of words, against 26% before
+and 17% for Apple's autocorrect.
+A word it still gets wrong can go in **My words…**.
 
 ## How it decides
 
@@ -89,16 +98,38 @@ See one decision with `swift run -c release smudge-eval . --why imporve we`.
 fixed into them. Tab-separated: `w word count`, `p first second count`, and `c cost value` to change a cost. In my own typing this
 cut the good words it wrongly changed from 264 to 75, out of about 38,500.
 
+## Next to Apple's autocorrect
+
+Both got exactly the same words. Share turned into the right word:
+
+| | Smudge | Apple |
+|---|---|---|
+| Common misspellings, from Wikipedia (1,637) | 81.5% | 79.7% |
+| Very bad spelling, from the Birkbeck list (4,000) | 39.0% | 33.7% |
+| One slip in a word, made by a program (4,000) | 85.7% | 77.0% |
+| Two slips in a word, made by a program (4,000) | 81.3% | 62.4% |
+| Good words wrongly changed, lower is better (10,000) | 0.3% | 0.4% |
+
+So: about even on common misspellings and on leaving good words alone, and ahead when typing gets messy. Two cautions. The program
+that makes the slips copies fast typing, not yours. And Apple's answers come from its spell checker (`NSSpellChecker`), which may
+not match what autocorrect does as you type. Measured on macOS 27 without a typing profile.
+
 ## Measure it
 
 ```bash
 swift test
-swift run -c release smudge-eval <data dir> [--no-apple] [--show] [--tune]
+swift run -c release smudge-eval <data dir> [--show] [--tune]
+swift run -c release smudge-eval <data dir> --telugu bundled --apple    # the table above, takes a few minutes
 ```
 
 `<data dir>` holds the word lists below, two typo lists (`wiki.txt`, `birk.txt`, from
 [Roger Mitton's corpora](https://www.dcs.bbk.ac.uk/~ROGER/corpora.html)) and `big.txt` from [norvig.com](https://norvig.com).
-It scores Smudge next to Apple's own correction. `scripts/build-lexicon.py` rebuilds the bundled word data.
+`scripts/build-lexicon.py` and `scripts/build-telugu.py` rebuild the bundled word data;
+add `--telugu bundled` to score with Telugu on.
+
+## Contributing
+
+Words it got wrong are the most useful thing you can send. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
@@ -107,3 +138,5 @@ The code is [MIT](LICENSE). The word data in `Sources/SmudgeCore/Resources` is
 
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) frequency dictionaries by Wolf Garbe (MIT)
 - [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (CC BY-SA 4.0), from OpenSubtitles
+- [Dakshina](https://github.com/google-research-datasets/dakshina) by Google Research (CC BY-SA 4.0), for Telugu spellings
+- [tenglish-collo](https://huggingface.co/datasets/sril32996/tenglish-collo) by sril32996 (MIT), for everyday Telugu

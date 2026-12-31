@@ -10,6 +10,16 @@ if CommandLine.arguments.contains("--check-terminal") {     // is a Claude Code 
     exit(0)
 }
 
+if CommandLine.arguments.contains("--check-browser") {      // where does each open browser say the cursor is?
+    for b in NSWorkspace.shared.runningApplications where b.activationPolicy == .regular {
+        let rules = AppRules(); rules.appChanged(to: b)
+        guard rules.isBrowser else { continue }
+        rules.refresh(); Thread.sleep(forTimeInterval: 0.3)
+        print(b.localizedName ?? "?", rules.maybeAddressBar ? "address bar or unknown: left alone" : "in a page: fixes on")
+    }
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--ping") {     // time how long keys wait for the running Smudge
     let others = NSRunningApplication.runningApplications(withBundleIdentifier: "me.turntbloke.smudge")
         .filter { $0.processIdentifier != getpid() }

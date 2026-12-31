@@ -1,10 +1,10 @@
 // Scores the decoder on real typo lists and on clean text, next to Apple's own correction.
-// usage: smudge-eval <data dir> [--no-apple] [--show] [key=value tuning ...]
+// usage: smudge-eval <data dir> [--apple [part 1-5]] [--show] [key=value tuning ...]
 import AppKit
 import SmudgeCore
 
 let args = Array(CommandLine.arguments.dropFirst())
-guard let dir = args.first else { print("usage: smudge-eval <data dir> [--no-apple] [--show] [key=value]"); exit(2) }
+guard let dir = args.first else { print("usage: smudge-eval <data dir> [--apple [part 1-5]] [--show] [key=value]"); exit(2) }
 let show = args.contains("--show")
 var tuning = Tuning()
 let knobs = Tuning.named
@@ -15,11 +15,17 @@ for a in args.dropFirst() {
 let lexicon = try Lexicon.bundled()
 let decoder = Decoder(lexicon: lexicon); decoder.tuning = tuning
 if let i = args.firstIndex(of: "--profile"), i + 1 < args.count { decoder.personalise(try Data(contentsOf: URL(fileURLWithPath: args[i + 1]))) }
+if let i = args.firstIndex(of: "--telugu"), i + 1 < args.count {       // --telugu <file>, or "bundled"
+    decoder.telugu = args[i + 1] == "bundled" ? try Telugu.bundled() : Telugu(try Data(contentsOf: URL(fileURLWithPath: args[i + 1])))
+}
 func read(_ f: String) -> String { String(decoding: (try? Data(contentsOf: URL(fileURLWithPath: dir + "/" + f))) ?? Data(), as: UTF8.self) }
 
 if let i = args.firstIndex(of: "--try") {      // show what each word of a phrase would become
-    var previous: String?
-    for w in args[(i + 1)...] { let r = decoder.correct(w, previous: previous); print("\(w) -> \(r ?? "(left)")"); previous = r ?? w }
+    var before: [String] = []
+    for w in args[(i + 1)...] {
+        let r = decoder.correct(w, previous: before.last, inTelugu: decoder.isTelugu(before))
+        print("\(w) -> \(r ?? "(left)")"); before.append(r ?? w)
+    }
     exit(0)
 }
 if let i = args.firstIndex(of: "--why"), i + 1 < args.count {      // --why word [previous word]
@@ -33,11 +39,13 @@ if let i = args.firstIndex(of: "--why"), i + 1 < args.count {      // --why word
 if let i = args.firstIndex(of: "--pairs"), i + 1 < args.count {    // lines of: previous <tab> typed; prints what each becomes
     let rows = String(decoding: try Data(contentsOf: URL(fileURLWithPath: args[i + 1])), as: UTF8.self).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
     var out = [String](repeating: "", count: rows.count)
+    var starts = [Int](repeating: 0, count: rows.count)      // where each row's sentence began
+    for n in rows.indices.dropFirst() { starts[n] = rows[n][0].isEmpty ? n : starts[n - 1] }
     out.withUnsafeMutableBufferPointer { o in
         nonisolated(unsafe) let o = o
         DispatchQueue.concurrentPerform(iterations: rows.count) { n in
             let (p, w) = (rows[n][0], rows[n][1])
-            o[n] = "\(p)\t\(w)\t\(decoder.correct(w, previous: p.isEmpty ? nil : p) ?? "")\t\(decoder.isKnown(w) ? 1 : 0)"
+            o[n] = "\(p)\t\(w)\t\(decoder.correct(w, previous: p.isEmpty ? nil : p, inTelugu: decoder.isTelugu(rows[max(starts[n], n - 6)..<n].map { $0[1] })) ?? "")\t\(decoder.isKnown(w) ? 1 : 0)"
         }
     }
     print(out.joined(separator: "\n")); exit(0)
@@ -77,15 +85,45 @@ func pct(_ a: Int, _ b: Int) -> String { String(format: "%5.1f%%", 100 * Double(
 
 func score(_ name: String, _ cases: [Case]) {
     let (ours, left) = tally(cases)
-    var line = "\(name.padding(toLength: 30, withPad: " ", startingAt: 0)) n=\(cases.count)  Smudge right \(pct(ours, cases.count)) wrong \(pct(cases.count - ours - left, cases.count)) left \(pct(left, cases.count))"
-    if !args.contains("--no-apple") {
-        let sample = Array(cases.prefix(500)); var right = 0, kept = 0
-        for c in sample { let a = apple(c.typed, c.previous); if a.lowercased() == c.meant { right += 1 } else if a == c.typed { kept += 1 } }
-        line += "  | Apple right \(pct(right, sample.count)) wrong \(pct(sample.count - right - kept, sample.count)) left \(pct(kept, sample.count))"
-    }
+    let line = "\(name.padding(toLength: 30, withPad: " ", startingAt: 0)) n=\(cases.count)  Smudge right \(pct(ours, cases.count)) wrong \(pct(cases.count - ours - left, cases.count)) left \(pct(left, cases.count))"
     print(line)
     if show { for c in cases.prefix(400) { let r = decoder.correct(c.typed, previous: c.previous)
         if r?.lowercased() != c.meant { print("   \(c.previous ?? "-") \(c.typed) -> \(r ?? "(left)")  want \(c.meant)") } } }
+}
+
+/// Smudge and Apple on exactly the same words. Unlike the sets above, nothing is left out for being unknown to Smudge,
+/// and a slip that happens to make another real word counts too. Apple answers one word at a time, so each part can run alone.
+func versusApple(part: Int?) {
+    var rng = SplitMix(s: 2027)
+    let tuned = Set(wiki.suffix(800).map { $0.typed + ">" + $0.meant })         // these were used to set the costs
+    func real(_ f: String) -> [Case] { dollarFormat(f).filter { plain($0.typed) && plain($0.meant) && $0.typed != $0.meant } }
+    let text = read("big.txt").split(whereSeparator: \.isWhitespace).map(String.init)
+    var clean: [Case] = [], one: [Case] = [], two: [Case] = []
+    while clean.count < 10000 || one.count < 4000 || two.count < 4000 {
+        let i = Int.random(in: 1..<text.count, using: &rng)
+        let w = text[i].trimmingCharacters(in: .punctuationCharacters), p = text[i - 1]
+        let prev = p.last.map { ".!?".contains($0) } == true ? nil : p.trimmingCharacters(in: .punctuationCharacters)
+        guard w.count > 1 else { continue }
+        if clean.count < 10000 { clean.append(Case(typed: w, meant: w, previous: prev)) }
+        guard plain(w), w.count > 3 else { continue }
+        let s = slip(w, &rng), t = slip(s, &rng)
+        if one.count < 4000, s != w { one.append(Case(typed: s, meant: w, previous: prev)) }
+        if two.count < 4000, w.count > 5, t != w { two.append(Case(typed: t, meant: w, previous: prev)) }
+    }
+    let sets: [(String, [Case])] = [
+        ("Wikipedia misspellings", real("wiki.txt").filter { !tuned.contains($0.typed + ">" + $0.meant) }),
+        ("Birkbeck, bad spellers", Array(real("birk.txt").shuffled(using: &rng).prefix(4000))),
+        ("One slip, made up", one), ("Two slips, made up", two), ("Good words changed", clean)]
+    for (n, (name, cases)) in sets.enumerated() where part == nil || part == n + 1 {
+        let good = n == 4
+        func count(_ f: (Case) -> String) -> (hit: Int, both: [Bool]) {
+            let r = cases.map { c in good ? f(c) != c.typed : f(c).lowercased() == c.meant }
+            return (r.filter { $0 }.count, r)
+        }
+        let us = count { decoder.correct($0.typed, previous: $0.previous) ?? $0.typed }, them = count { apple($0.typed, $0.previous) }
+        let onlyUs = zip(us.both, them.both).filter { $0 && !$1 }.count, onlyThem = zip(us.both, them.both).filter { !$0 && $1 }.count
+        print("\(name.padding(toLength: 24, withPad: " ", startingAt: 0)) n=\(cases.count)  Smudge \(pct(us.hit, cases.count))  Apple \(pct(them.hit, cases.count))  only Smudge \(onlyUs)  only Apple \(onlyThem)")
+    }
 }
 
 /// Fits the costs to someone's own typing. Lines: previous <tab> typed <tab> meant <tab> times.
@@ -146,6 +184,8 @@ func tune() {
     print(Int(Date().timeIntervalSince(start)), "s;", knobs.map { "\($0.key)=\(String(format: "%.2f", decoder.tuning[keyPath: $0.value]))" }.sorted().joined(separator: " "))
 }
 
+let near: [Character: [Character]] = ["q":"wa","w":"qes","e":"wrd","r":"etf","t":"ryg","y":"tuh","u":"yij","i":"uok","o":"ipl","p":"ol","a":"qsz","s":"adwx","d":"sfec","f":"dgrv","g":"fhtb","h":"gjyn","j":"hkum","k":"jlim","l":"kop","z":"axs","x":"zcs","c":"xvd","v":"cbf","b":"vng","n":"bmh","m":"nkj"].mapValues(Array.init)
+
 // Real mistakes collected from people.
 func dollarFormat(_ f: String) -> [Case] {
     var target = "", out: [Case] = []
@@ -158,6 +198,7 @@ func dollarFormat(_ f: String) -> [Case] {
 let plain: (String) -> Bool = { $0.utf8.count > 2 && $0.utf8.allSatisfy { (97...122).contains($0) || $0 == 39 } }
 func usable(_ c: Case) -> Bool { plain(c.typed) && plain(c.meant) && c.typed != c.meant && decoder.isKnown(c.meant) && !decoder.isKnown(c.typed) }
 let wiki = dollarFormat("wiki.txt").filter(usable).shuffled(using: &rng)
+if let i = args.firstIndex(of: "--apple") { versusApple(part: i + 1 < args.count ? Int(args[i + 1]) : nil); exit(0) }
 if !args.contains("--tune") {
 score("Wikipedia typos", Array(wiki.dropLast(800)))
 score("Birkbeck (bad spellers)", Array(dollarFormat("birk.txt").filter(usable).shuffled(using: &rng).prefix(6000)))
@@ -167,8 +208,8 @@ if args.contains("--tune") { rng = SplitMix(s: 991) }
 // Running text: clean (must not be touched) and with fast-typing slips added.
 let text = read("big.txt").split(whereSeparator: \.isWhitespace).map(String.init)
 var clean: [Case] = [], messy: [Case] = []
-let near: [Character: [Character]] = ["q":"wa","w":"qes","e":"wrd","r":"etf","t":"ryg","y":"tuh","u":"yij","i":"uok","o":"ipl","p":"ol","a":"qsz","s":"adwx","d":"sfec","f":"dgrv","g":"fhtb","h":"gjyn","j":"hkum","k":"jlim","l":"kop","z":"axs","x":"zcs","c":"xvd","v":"cbf","b":"vng","n":"bmh","m":"nkj"].mapValues(Array.init)
-func slip(_ w: String) -> String {
+func slip(_ w: String) -> String { slip(w, &rng) }
+func slip(_ w: String, _ rng: inout SplitMix) -> String {
     var c = Array(w); let i = Int.random(in: 0..<c.count, using: &rng)
     switch Int.random(in: 0..<10, using: &rng) {
     case 0..<4: if let n = near[c[i]]?.randomElement(using: &rng) { c[i] = n }
@@ -192,7 +233,5 @@ if args.contains("--tune") { tune(); exit(0) }
 score("One slip, in sentences", messy)
 score("Two slips, 6+ letters", double)
 let hurt = parallel(clean.count) { decoder.correct(clean[$0].typed, previous: clean[$0].previous) != nil }
-print("Clean text wrongly changed: Smudge \(hurt)/\(clean.count) \(pct(hurt, clean.count))", terminator: "")
-if !args.contains("--no-apple") { let s = clean.prefix(3000); let h = s.filter { apple($0.typed, $0.previous) != $0.typed }.count
-    print("  | Apple \(h)/\(s.count) \(pct(h, s.count))") } else { print() }
+print("Clean text wrongly changed: \(hurt)/\(clean.count) \(pct(hurt, clean.count))")
 if show { for c in clean { if let r = decoder.correct(c.typed, previous: c.previous) { print("   \(c.previous ?? "-") \(c.typed) -> \(r)") } } }

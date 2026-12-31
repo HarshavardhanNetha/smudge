@@ -16,8 +16,20 @@ final class AppRules {
     private(set) var bundle = "", name = "", pid: pid_t = 0
 
     func appChanged(to app: NSRunningApplication?) {
-        lock.withLock { shown = nil; gate.cursorMoved(at: now) }
-        bundle = app?.bundleIdentifier ?? ""; name = app?.localizedName ?? "this app"; pid = app?.processIdentifier ?? 0
+        lock.withLock { shown = nil; place = nil; gate.cursorMoved(at: now); placeGate.cursorMoved(at: now) }
+        bundle = app?.bundleIdentifier ?? ""; isBrowser = Self.opensWebLinks(bundle); name = app?.localizedName ?? "this app"; pid = app?.processIdentifier ?? 0
+    }
+
+    /// Whether the app in front is a web browser. iTerm says it opens links too, so terminals don't count.
+    private(set) var isBrowser = false
+    private static var known: [String: Bool] = [:]
+    private static func opensWebLinks(_ bundle: String) -> Bool {
+        if let answer = known[bundle] { return answer }
+        let browsers = NSWorkspace.shared.urlsForApplications(toOpen: URL(string: "https://example.com")!)
+            .compactMap { Bundle(url: $0)?.bundleIdentifier }
+        let answer = !terminals.contains(bundle) && browsers.contains(bundle)
+        known[bundle] = answer
+        return answer
     }
 
     var mode: Mode {
@@ -37,14 +49,28 @@ final class AppRules {
     private let lock = NSLock()
     private var shown: (text: String, at: Double)?
     private var gate = ReadGate()
+    private var place: (inPage: Bool, at: Double)?
+    private var placeGate = ReadGate()
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     /// The cursor jumped, so what we read before says nothing about the word that comes next.
-    func cursorMoved() { lock.withLock { gate.cursorMoved(at: now) } }
+    func cursorMoved() { lock.withLock { gate.cursorMoved(at: now); placeGate.cursorMoved(at: now) } }
+
+    /// In a browser but not known to be in a page, so perhaps typing an address. Those are never changed.
+    var maybeAddressBar: Bool {
+        isBrowser && !lock.withLock { place.map { $0.inPage && placeGate.isCurrent(readAt: $0.at) } ?? false }
+    }
 
     /// Call on every key. Reads at most a few times a second.
     func refresh() {
         let (pid, terminal) = (self.pid, Self.terminals.contains(bundle))
+        if isBrowser, lock.withLock({ placeGate.shouldRead(at: now, every: 0.1) }) {
+            reader.async { [self] in
+                let asked = now
+                guard let roles = focusedRoles(pid: pid) else { return }
+                lock.withLock { if pid == self.pid { place = (ScreenText.isInPage(roles), asked) } }
+            }
+        }
         let due = lock.withLock {
             gate.shouldRead(at: now, every: terminal || !gate.isCurrent(readAt: shown?.at ?? -.infinity) ? 0.25 : 5)
         }
@@ -70,6 +96,19 @@ final class AppRules {
     }
 
     func readNow() -> String? { textBeforeCursor(pid: pid, limit: 12000).flatMap(ScreenText.claudePrompt) }
+
+    /// The focused element's role, then its parents' up to the window or web page.
+    private func focusedRoles(pid: pid_t) -> [String]? {
+        guard var at = copy(element(pid), kAXFocusedUIElementAttribute), CFGetTypeID(at) == AXUIElementGetTypeID() else { return nil }
+        var roles: [String] = []
+        while roles.count < 200, let role = copy(at as! AXUIElement, kAXRoleAttribute) as? String {
+            roles.append(role)
+            if role == "AXWebArea" || role == kAXWindowRole { return roles }
+            guard let up = copy(at as! AXUIElement, kAXParentAttribute), CFGetTypeID(up) == AXUIElementGetTypeID() else { return roles }
+            at = up
+        }
+        return nil
+    }
 
     private func textBeforeCursor(pid: pid_t, limit: Int) -> String? {
         guard let raw = copy(element(pid), kAXFocusedUIElementAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
