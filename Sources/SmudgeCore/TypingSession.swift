@@ -24,6 +24,12 @@ public final class TypingSession {
     private var times: [Double] = []
     private var startIsClean = true
     private var undo: (typed: String, shown: String, word: String)?
+    /// Called when a slip you have now put right by hand twice becomes a rule.
+    public var onLearnedFix: (_ typed: String, _ meant: String) -> Void = { _, _ in }
+    private var undone: String?                  // brought back a moment ago; kept for good if you carry on typing
+    /// The word just finished, as it was typed, and how far back you have deleted since.
+    private var last: (start: Int, word: String, fixed: Bool, deletedTo: Int)?
+    private var handFixes: [String: Int] = [:]   // in memory only, until the second time
 
     public init(decoder: Decoder, personal: PersonalWords, rules: Rules = .standard) {
         self.decoder = decoder; self.personal = personal; self.rules = rules
@@ -31,33 +37,39 @@ public final class TypingSession {
 
     public func key(_ c: Character, at time: Double) {
         undo = nil
+        if let word = undone { undone = nil; if c.isLetter || c.isNumber { personal.learn(word) } }
         line.append(c); times.append(time)
         if line.count > 600 {            // far more than the previous word is ever needed
-            line.removeFirst(300); times.removeFirst(300); startIsClean = false
+            line.removeFirst(300); times.removeFirst(300); startIsClean = false; last = nil
         }
     }
 
     /// The cursor moved, or the field changed. `startIsClean` means nothing touches the cursor on the left.
     public func reset(startIsClean: Bool) {
-        line.removeAll(); times.removeAll(); undo = nil
+        line.removeAll(); times.removeAll(); undo = nil; undone = nil; last = nil
         self.startIsClean = startIsClean
     }
 
     /// Call for backspace. A returned edit replaces the backspace: it puts back what was typed.
     public func backspace() -> Edit? {
+        undone = nil
+        defer { deleted() }
         if let u = undo {
             undo = nil
             line.removeLast(u.shown.count); times.removeLast(u.shown.count)
             append(u.typed)
-            personal.undid(u.word)
+            undone = u.word
             return Self.edit(from: u.shown, to: u.typed)
         }
         if line.isEmpty { startIsClean = false } else { line.removeLast(); times.removeLast() }
         return nil
     }
 
+    private func deleted() { if let l = last { last!.deletedTo = min(l.deletedTo, line.count) } }
+
     public func deleteWord() {
-        undo = nil
+        undo = nil; undone = nil
+        defer { deleted() }
         if line.isEmpty { startIsClean = false }
         while line.last?.isWhitespace == true { line.removeLast(); times.removeLast() }
         while let c = line.last, !c.isWhitespace { line.removeLast(); times.removeLast() }
@@ -67,9 +79,12 @@ public final class TypingSession {
     /// `keep` leaves the word exactly as typed.
     public func boundary(_ space: Character, keep: Bool = false) -> Edit? {
         undo = nil; note = nil
+        if let word = undone { undone = nil; if space.isNewline { personal.learn(word) } }
         let start = (line.lastIndex(where: \.isWhitespace) ?? -1) + 1
         let chunk = line[start...]
         var fix: Edit?
+        let word = keep ? nil : plainWord(chunk)
+        if let word { noticeHandFix(word, start: start) }
         if !keep, !chunk.isEmpty, let (word, fixed, shown) = correction(chunk, start: start, endsLine: space.isNewline) {
             let typed = String(chunk)
             let edit = Self.edit(from: typed, to: shown)
@@ -80,8 +95,34 @@ public final class TypingSession {
             undo = (typed + String(space), shown + String(space), word)
         }
         append(String(space))
+        if !chunk.isEmpty { last = word.map { (start, $0, fix != nil, line.count) } }
         if space.isNewline { reset(startIsClean: true) }
         return fix
+    }
+
+    // MARK: - Learning from what you do
+
+    private func plainWord(_ chunk: ArraySlice<Character>) -> String? {
+        var core = chunk.drop(while: Self.opening.contains)
+        while let c = core.last, Self.closing.contains(c) { core.removeLast() }
+        return !core.isEmpty && core.allSatisfy { $0.isASCII && $0.isLetter || $0 == "'" } ? String(core) : nil
+    }
+
+    /// The word just finished was deleted, at least in part, and typed again.
+    private func noticeHandFix(_ word: String, start: Int) {
+        guard let was = last, was.start == start, was.deletedTo < start + was.word.count else { return }
+        if word == was.word {
+            if was.fixed { personal.learn(word) }                                // typed the same again: it was right
+        } else if decoder.isSlip(was.word, for: word) || personal.contains(was.word) && was.word.lowercased() != word.lowercased() {
+            personal.forget(was.word)
+            guard was.word == was.word.lowercased(), decoder.isSlip(was.word, for: word) else { return }
+            let pair = was.word + "=" + word
+            handFixes[pair, default: 0] += 1
+            guard handFixes[pair]! >= 2 else { return }
+            handFixes[pair] = nil
+            rules.add(was.word, word)
+            onLearnedFix(was.word, word)
+        }
     }
 
     // MARK: -

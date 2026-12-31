@@ -44,11 +44,45 @@ final class TypingSessionTests: XCTestCase {
     func testBackspaceRightAfterAFixBringsBackWhatWasTyped() {
         XCTAssertEqual(Field().type("see teh ⌫").text, "see teh ")
     }
-    func testOneUndoIsJustForThisTime() {
-        XCTAssertEqual(Field().type("teh ⌫and teh ").text, "teh and the ")
+    func testUndoAndCarryOnKeepsTheWordForGood() {
+        XCTAssertEqual(Field().type("teh ⌫and teh ").text, "teh and teh ")
+        let personal = PersonalWords(file: nil)
+        Field(personal: personal).type("say teh ⌫\n")
+        XCTAssertTrue(personal.contains("teh"))
     }
-    func testUndoingTheSameWordTwiceKeepsItForGood() {
-        XCTAssertEqual(Field().type("teh ⌫teh ⌫teh ").text, "teh teh teh ")
+    func testBackspaceOnlyToAddACommaTeachesNothing() {
+        let personal = PersonalWords(file: nil)
+        XCTAssertEqual(Field(personal: personal).type("teh ⌫⌫, and teh ").text, "the, and the ")
+        XCTAssertFalse(personal.contains("teh"))
+    }
+    func testFixingTheSameSlipByHandTwiceTeachesIt() {
+        let f = Field(); var learned: [String] = []
+        f.session.onLearnedFix = { learned.append("\($0)=\($1)") }
+        // Undo "allied", then finish the word by hand.
+        f.type("alled ⌫⌫⌫⌫owed ")
+        XCTAssertEqual(f.text, "allowed "); XCTAssertEqual(learned, [])
+        f.type("and alled ⌫⌫⌫⌫owed ")
+        XCTAssertEqual(learned, ["alled=allowed"])
+        XCTAssertEqual(f.type("alled ").text, "allowed and allowed allowed ")
+    }
+    func testFixingAKeptWordByHandForgetsIt() {
+        let personal = PersonalWords(file: nil); personal.learn("im")
+        let f = Field(personal: personal).type("im ")
+        XCTAssertEqual(f.text, "im ")
+        f.type("⌫⌫'m ")
+        XCTAssertFalse(personal.contains("im"))
+        XCTAssertEqual(f.type("im ").text, "i'm I'm ")
+    }
+    func testDeletingAFixAndTypingTheSameAgainKeepsIt() {
+        let f = Field().type("teh ")
+        f.session.deleteWord(); f.text = ""
+        XCTAssertEqual(f.type("teh ").text, "teh ")
+    }
+    func testChangingYourMindTeachesNothing() {
+        let personal = PersonalWords(file: nil), f = Field(personal: personal); var learned = 0
+        f.session.onLearnedFix = { _, _ in learned += 1 }
+        for _ in 0..<3 { f.type("form ⌫⌫⌫⌫rom hrllo ⌫⌫⌫⌫⌫⌫⌫goodbye ") }     // a real word, then another word altogether
+        XCTAssertEqual(learned, 0)
     }
     func testReturnCanKeepAnAddressAsTyped() {
         let f = Field().type("githb")

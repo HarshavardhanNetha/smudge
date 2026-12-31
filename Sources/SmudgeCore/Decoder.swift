@@ -67,6 +67,13 @@ public final class Decoder {
 
     public func isKnown(_ word: String) -> Bool { lexicon.id(word.lowercased()) != nil }
 
+    /// Could `typed` be a slip for `meant`, rather than a change of mind? Real words and Telugu never count as slips.
+    func isSlip(_ typed: String, for meant: String) -> Bool {
+        let (a, b) = (typed.lowercased(), meant.lowercased())
+        guard a != b, a.count > 1, b.count > 1, !isKnown(a), telugu?.cost(a) == nil, let cost = channelCost(typed: a, intended: b) else { return false }
+        return cost <= tuning.budgetBase + tuning.budgetPerKey * Double(a.count)
+    }
+
     /// Whether the last few words have Telugu among them. Words that are also English say nothing either way.
     public func isTelugu(_ recent: [String]) -> Bool {
         guard let telugu else { return false }

@@ -11,6 +11,8 @@ public struct Rules {
         }
     }
 
+    mutating func add(_ typed: String, _ meant: String) { table[typed.lowercased()] = meant }
+
     /// Only lower-case typing is changed, so capitals you chose yourself stay.
     func apply(_ word: String) -> String? {
         guard word == word.lowercased(), let new = table[word], new != word else { return nil }

@@ -4,7 +4,6 @@ import Foundation
 public final class PersonalWords {
     private let file: URL?
     private var learned: Set<String> = []
-    private var undone: Set<String> = []
     private var seen: [String: Int] = [:]        // in memory only, until a word earns its place
 
     public init(file: URL?) {
@@ -21,14 +20,21 @@ public final class PersonalWords {
     public func contains(_ word: String) -> Bool { learned.contains(word.lowercased()) }
 
     public func learn(_ word: String) {
-        guard learned.insert(word.lowercased()).inserted, let file else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? (learned.sorted().joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        if learned.insert(word.lowercased()).inserted { save() }
     }
 
-    /// Undoing a fix once is about this one time. Undoing it again means the word is right.
-    func undid(_ word: String) {
-        if !undone.insert(word.lowercased()).inserted { learn(word) }
+    /// You changed this word by hand, so it isn't one of yours after all. Returns whether it was on the list.
+    @discardableResult func forget(_ word: String) -> Bool {
+        seen[word.lowercased()] = nil
+        guard learned.remove(word.lowercased()) != nil else { return false }
+        save()
+        return true
+    }
+
+    private func save() {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? (learned.sorted().joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
     }
 
     /// An unknown word that keeps being typed is a real word to its owner.

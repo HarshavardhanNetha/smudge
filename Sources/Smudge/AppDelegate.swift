@@ -28,7 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             decoder.telugu = try Telugu.bundled()
             if !testing, let mine = try? Data(contentsOf: profileFile) { decoder.personalise(mine) }
             session = TypingSession(decoder: decoder, personal: personal)
-            if testing { session.rules = Rules(text: "") } else { loadRules() }
+            if testing { session.rules = Rules(text: "") } else {
+                loadRules()
+                let file = rulesFile
+                session.onLearnedFix = { typed, meant in DispatchQueue.global().async { Self.addRule("\(typed) = \(meant)", to: file) } }
+            }
         } catch {
             NSAlert(error: error).runModal(); NSApp.terminate(nil); return
         }
@@ -55,6 +59,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         waitForPermission()
+    }
+
+    private static func addRule(_ line: String, to file: URL) {
+        guard var text = try? String(contentsOf: file, encoding: .utf8) else { return }
+        let heading = "# Learned from words you fixed by hand twice. Delete a line to forget it."
+        if !text.hasSuffix("\n") { text += "\n" }
+        if !text.contains(heading) { text += "\n" + heading + "\n" }
+        try? (text + line + "\n").write(to: file, atomically: true, encoding: .utf8)
     }
 
     private func loadRules() {

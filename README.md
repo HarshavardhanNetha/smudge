@@ -14,6 +14,11 @@ Smudge does the same with ordinary typing, in almost any app, each time you pres
 
 It lives in the menu bar and runs entirely on your Mac. [See how it decides, with pictures](https://turntbloke.me/smudge/).
 
+## What it isn't
+
+Messy words to right words. That is the whole job. It doesn't check grammar, rewrite sentences, suggest the next word or
+translate, and it leaves a real word alone even when it's the wrong one. [Why, and what we say no to](CONTRIBUTING.md#what-smudge-is).
+
 ## Set it up with Claude Code
 
 Paste this into [Claude Code](https://claude.com/claude-code):
@@ -29,7 +34,11 @@ Set up Smudge on this Mac for me: https://github.com/HarshavardhanNetha/smudge
 5. Ask me for the names and unusual words I type a lot, and add them, one per line, to
    "~/Library/Application Support/Smudge/my-words.txt".
 6. Ask if I want any shortcuts, such as `omw = on my way`, and add them to my-rules.txt in the same folder.
-7. Ask me to type "i wll type on teh keybord" in Notes. If it isn't fixed, help me find out why.
+7. Offer to learn my words from my past Claude Code prompts, and do it only if I say yes. Tell me first: it reads them
+   on this Mac, saves only words and counts, and you will see the list of unusual words. Then run
+   `python3 scripts/learn-from-prompts.py`, show me the list, and ask which are real words. Words I often mistype look
+   just like words I use a lot, so don't decide for me. Run it again with --real "those words", then reopen Smudge.
+8. Ask me to type "i wll type on teh keybord" in Notes. If it isn't fixed, help me find out why.
 ```
 
 ## Or do it yourself
@@ -51,16 +60,19 @@ To fix a word, Smudge has to see the keys you press. So, plainly:
 
 - There is no network code in it. Nothing you type leaves your Mac.
 - What you type is held in memory for the current line only, and never written down.
-- It saves the words you teach it, and unknown words you've used three times, in `~/Library/Application Support/Smudge/`.
+- It saves the words and fixes it learned from you, and unknown words you've used three times, in `~/Library/Application Support/Smudge/`.
 - Its log holds timings and counts, never words.
 - macOS hides password fields from it.
 
 ## Keep a word exactly as typed
 
 - **Shift+Space** instead of Space leaves that word alone. So do quotes around a single word: `"teh"`.
-- **Backspace right after a fix** brings back what you typed, this once. Undo the same word again and it is kept for good.
+- **Backspace right after a fix** brings back what you typed. Carry on typing and that word is kept for good.
 - **My words…** in the menu lists words that are never changed.
 - **My rules…** lists replacements that always happen, such as `i = I` or `omw = on my way`.
+
+It also learns from your own corrections. Put the same slip right by hand twice and it becomes a rule. Fix a kept word by hand and
+it comes off your list.
 
 ## Where it works
 
@@ -93,6 +105,9 @@ Each word is read as noisy finger positions and compared with about 84,000 words
 See one decision with `swift run -c release smudge-eval . --why imporve we`.
 
 ### Your typing profile (optional)
+
+If you use Claude Code, `python3 scripts/learn-from-prompts.py` makes one from your past prompts. It lists the unusual words first
+and saves nothing until you say which are real.
 
 `~/Library/Application Support/Smudge/my-typing.tsv`, read at launch, tells Smudge which words and pairs you use, so typos are
 fixed into them. Tab-separated: `w word count`, `p first second count`, and `c cost value` to change a cost. In my own typing this

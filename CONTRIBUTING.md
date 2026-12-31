@@ -2,6 +2,37 @@
 
 Smudge is early and mostly tested by one person, so small reports help a lot.
 
+## What Smudge is
+
+**Messy words to right words.** You type fast, your fingers miss, and the word you meant comes out. That is the whole job, and
+every idea gets held against that line. Smudge stays good by staying small.
+
+### Rules
+
+1. **Think like a swipe.** Ask which word best explains the keys that were hit. Never ask how well someone writes.
+2. **When unsure, leave the word alone.** Spoiling a good word is worse than missing a typo.
+3. **One key takes it back.** Backspace undoes any fix, right away.
+4. **Learn from what people already do** before adding a setting.
+5. **What it learned is theirs.** Plain text they can open, read and edit.
+6. **Nothing leaves the Mac.** No network code, no analytics.
+7. **Never write down what someone types.** Logs hold timings and counts, not words.
+8. **Never hold up a key.** Anything asked of another app runs in the background.
+
+### Anti-rules: what we say no to, even when it's done well
+
+- Grammar, tone, style, or rewriting a sentence
+- Picking between two real words, unless the evidence is very strong ("form" and "from")
+- Suggesting the next word, or finishing one you haven't typed
+- Translating, or pushing one "right" spelling on a language that has many
+- Accounts, sync, or a model in the cloud
+- Becoming the app for everything: clipboard, snippets, dictation
+
+Have a rule or an anti-rule in mind? [Open an issue](https://github.com/HarshavardhanNetha/smudge/issues) and make the case. These
+can change, but by talking first. Do the same before writing code that changes what Smudge does; a small bug fix can skip it.
+One behaviour per pull request.
+
+(Keeping a product small this way is borrowed from [CapsJump](https://github.com/whysosuresh/capsjump).)
+
 ## Tell me about a word it got wrong
 
 [Open an issue](https://github.com/HarshavardhanNetha/smudge/issues) with:
@@ -36,15 +67,8 @@ Without an Apple Development certificate, macOS asks for the Accessibility permi
 | `Sources/SmudgeCore` | Every decision about words. No access to the screen or the keyboard, so all of it can be tested |
 | `Sources/Smudge` | The app: reading keys, putting fixes in, the menu, which apps it works in |
 | `Sources/smudge-eval` | Scores a change |
-| `scripts` | Build the app and the word lists |
-| `docs` | The page at [turntbloke.me/smudge](https://turntbloke.me/smudge/) |
-
-## Four rules
-
-1. **Nothing leaves the Mac.** No network code, no analytics.
-2. **Never write down what someone types.** Logs hold timings and counts, not words.
-3. **Never hold up a key.** Anything asked of another app runs in the background.
-4. **When unsure, leave the word alone.** Spoiling a good word is worse than missing a typo.
+| `scripts` | Build the app and the word lists, and learn from past prompts |
+| `docs` | The page at [turntbloke.me/smudge](https://turntbloke.me/smudge/). `engine.js` is a small copy of the decoder, and `scripts/build-demo.py` makes its words |
 
 ## Show that it helps
 
