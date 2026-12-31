@@ -27,6 +27,13 @@ every idea gets held against that line. Smudge stays good by staying small.
 - Accounts, sync, or a model in the cloud
 - Becoming the app for everything: clipboard, snippets, dictation
 
+### Two close calls, decided
+
+- **Shortcuts.** `omw = on my way` works because **My rules** is a plain text file of replacements. It stays that way: no editor,
+  no templates, nothing built on top.
+- **A small AI model on the Mac.** Only for close calls, such as "allied" or "allowed", where the keys can't settle it. It has to
+  beat the current scores, run on the Mac, and never slow typing down.
+
 Have a rule or an anti-rule in mind? [Open an issue](https://github.com/HarshavardhanNetha/smudge/issues) and make the case. These
 can change, but by talking first. Do the same before writing code that changes what Smudge does; a small bug fix can skip it.
 One behaviour per pull request.
