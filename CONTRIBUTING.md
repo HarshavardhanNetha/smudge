@@ -25,6 +25,7 @@ every idea gets held against that line. Smudge stays good by staying small.
 - Suggesting the next word, or finishing one you haven't typed
 - Translating, or pushing one "right" spelling on a language that has many
 - Accounts, sync, or a model in the cloud
+- Phones and tablets. The swipe keyboard already does this well there. Smudge is for real keyboards
 - Becoming the app for everything: clipboard, snippets, dictation
 
 ### Two close calls, decided
