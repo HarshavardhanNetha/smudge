@@ -155,6 +155,10 @@ public struct Lexicon {
         return bestInto[word].map { -log(0.7 * exp(-Double($0)) + 0.3 * exp(-alone)) } ?? alone
     }
 
+    func isRude(_ id: Int32) -> Bool { Self.rude.contains { words[Int(id)].hasPrefix($0) } }
+    private static let rude = ["fuck", "shit", "bitch", "cunt", "nigg", "fag", "whore", "slut", "porn", "rape", "rapi", "dick", "cock", "puss", "penis", "vagina",
+                               "sex", "asshole", "bastard", "tits", "heroin", "cocaine", "cum", "anal", "nude", "boob", "dildo", "orgasm"]
+
     /// Words from code: the tech list, and the ones added by hand in build-lexicon.py, which all share one price.
     func isTech(_ id: Int32) -> Bool { Int(id) >= techFrom || abs(general[Int(id)] - 12.47) < 0.015 }
 

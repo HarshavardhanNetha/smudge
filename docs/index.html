@@ -109,7 +109,7 @@ footer .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-
   <div class="term">
     <div><span>nenu <del>meetign</del> <ins>meeting</ins> ki vastunna</span><span>Telugu in English letters stays. The English typo goes.</span></div>
     <div><span>send it <del>form</del> <ins>from</ins> the office</span><span>A real word, but the wrong one. The next word gives it away, so Smudge looks back.</span></div>
-    <div><span>ask Priyanka about smtp and kubectl</span><span>Names stay. So do some 850 words from code.</span></div>
+    <div><span>ask Priyanka about smtp and kubectl</span><span>Names stay. So do 1,100 words from code, git commands included.</span></div>
     <div><span>turntbloke.me/smudge</span><span>Links stay, and so does everything in the address bar.</span></div>
     <div><span>$ git comit -m "wip"</span><span>Your shell is yours. In a terminal it works only inside Claude Code's prompt.</span></div>
     <div><span><del>WHy</del> <ins>Why</ins> is that<del>/</del><ins>?</ins></span><span>Shift held too long, and the “/” that was meant to be a “?”. Those, it fixes.</span></div>
@@ -251,8 +251,8 @@ $('pick').addEventListener('click', e => { const b = e.target.closest('[data-t]'
 setTimeout(() => { if (document.activeElement !== ta && !demo && !matchMedia('(prefers-reduced-motion:reduce)').matches) type('i wll type on teh keybord '); }, 1200);
 
 $('score').innerHTML = [
-  ['Common misspellings', '1,637 real ones, from Wikipedia', 81.6, 79.7, 100], ['One slip in a word', '4,000, made by a program', 86.2, 77, 100],
-  ['Two slips in a word', '4,000, made by a program', 81.6, 62.4, 100], ['Good words spoiled', 'out of 10,000. Lower is better', .4, .4, 20],
+  ['Common misspellings', '1,637 real ones, from Wikipedia', 82.3, 79.7, 100], ['One slip in a word', '4,000, made by a program', 85.8, 77, 100],
+  ['Two slips in a word', '4,000, made by a program', 81.8, 62.4, 100], ['Good words spoiled', 'out of 10,000. Lower is better', .4, .4, 20],
   ['Telugu words spoiled', 'out of 1,538 from chats. Lower is better', .6, 17.2, 20]
 ].map(([t, s, a, b, m]) => `<div class="r"><div><b>${t}</b><small>${s}</small></div><div>${[['Smudge', a, 'me'], ['Apple', b, '']].map(([k, v, c]) => `<div class="v ${c}"><span>${k}</span><u style="width:${v / m * 100}%"></u><span>${v}%</span></div>`).join('')}</div></div>`).join('');
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('prompt').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('prompt')); $('copy').textContent = 'Selected. Press ⌘C'; } });

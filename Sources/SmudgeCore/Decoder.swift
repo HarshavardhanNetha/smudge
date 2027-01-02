@@ -6,9 +6,10 @@ public struct Tuning {
     public var omissionOnPath = 1.8     // ...but the finger passed right over it
     public var omissionDouble = 1.1     // second of a double letter
     public var omissionApostrophe = 0.6
-    public var extra = 6.0              // stray letter
+    public var extra = 4.7              // stray letter
     public var extraNeighbour = 3.5     // stray letter next to one that was meant
     public var extraRepeat = 1.7
+    public var rude = 3.0               // a swear word nobody typed is the worst mistake to make
     public var rollover = 1.0           // discount when the stray key landed within 35 ms
     public var swap = 1.9
     public var firstLetter = 2.5        // like a swipe, the starting key is the most trusted
@@ -151,9 +152,21 @@ public final class Decoder {
     private func isBuilt(_ word: String) -> Bool {
         Self.beginnings.contains { start, least in
             let rest = word.dropFirst(start.count)
-            return word.hasPrefix(start) && rest.count >= least && lexicon.id(String(rest)).map { lexicon.cost[Int($0)] < 14 } == true
+            return word.hasPrefix(start) && rest.count >= least && isCommon(String(rest))
+        } || Self.endings.contains { end in
+            let stem = String(word.dropLast(end.count))
+            return word.hasSuffix(end) && stem.count > 3 && !Self.dropsItsEnd(stem) && isCommon(stem)
         }
     }
+    private func isCommon(_ word: String) -> Bool { lexicon.id(word).map { lexicon.cost[Int($0)] < 14 } == true }
+    /// "happy" and "debate" change before an ending, "toggle" and "manage" don't.
+    private static func dropsItsEnd(_ stem: String) -> Bool {
+        let end = Array(stem.suffix(3))
+        guard end.last == "e" else { return end.last == "y" }
+        return !(end[1] == "g" || end[1] == "c" || end[1] == "l" && !"aeiou".contains(end[0]))
+    }
+    /// "toggleable", "wantedly". Not plain "ly": "accidently" is a slip, and so are "noticable" and "happyness".
+    private static let endings = ["able", "ables", "edly", "ness", "less"]
     private static let beginnings = [("re", 8), ("un", 8), ("pre", 8), ("mis", 8), ("sub", 8), ("non", 6), ("multi", 6), ("auto", 6), ("over", 6), ("under", 6),
                                      ("micro", 6), ("anti", 6)]
 
@@ -274,7 +287,7 @@ public final class Decoder {
         }
         search(keys, gaps: gaps, hasContext: before != nil, limit: { bound }) { id, slip in
             if keys.count == 2, !self.plausibleForTwoLetters(word, id, before: before) { return }
-            offer(self.lexicon.words[Int(id)], slip + self.tuning.language * self.lexicon.cost(id, after: before))
+            offer(self.lexicon.words[Int(id)], slip + (self.lexicon.isRude(id) ? self.tuning.rude : 0) + self.tuning.language * self.lexicon.cost(id, after: before))
         }
         if lexicon.id(word) == nil { split(word, before: before, offer: { offer($0, $1) }) }
         return found

@@ -19,7 +19,7 @@ const Engine = (() => {
   const all = [...words].map(([word, rare]) => ({ word, rare: rare / 2, c: codes(word) }));
   const R = [0, 1, 2, 3].map(() => new Float64Array(32));
 
-  const extras = k => Array.from(k, (x, i) => (i && k[i - 1] === x ? 1.7 : [k[i - 1], k[i + 1]].some(o => o !== undefined && near(x, o)) ? 3.5 : 6) + (i ? 0 : FIRST));
+  const extras = k => Array.from(k, (x, i) => (i && k[i - 1] === x ? 1.7 : [k[i - 1], k[i + 1]].some(o => o !== undefined && near(x, o)) ? 3.5 : 4.7) + (i ? 0 : FIRST));
   // Cost of having hit keys `k` while meaning `w`, or Infinity once it passes `limit`.
   function slips(k, extra, w, limit) {
     const n = k.length; let [up3, up2, up, row] = R;
@@ -76,7 +76,7 @@ const Engine = (() => {
     let keep = own !== undefined ? own / 2 - Math.max(0, 6.5 - (capital || own === 18 ? 0 : 1.5 * Math.max(0, own - 13))) : 14.6 - 1.1 * Math.max(0, 5 - n) + .8 * Math.max(0, n - 9) - (capital ? 5.9 + (before.length ? 3 : 0) : 0);
     const te = telugu.get(fold(w));
     // "misattribution" is a real word with a beginning put in front
-    if (own === undefined && BEGIN.some(([b, least]) => w.startsWith(b) && n - b.length >= least && words.get(w.slice(b.length)) < 14)) return { fixed: null, best: [] };
+    if (own === undefined && (BEGIN.some(([b, least]) => w.startsWith(b) && n - b.length >= least && words.get(w.slice(b.length)) < 14) || ['able', 'ables', 'edly', 'ness', 'less'].some(e => w.endsWith(e) && n - e.length > 3 && !/(y|[^gcl]e|[aeiou]le)$/.test(w.slice(0, -e.length)) && words.get(w.slice(0, -e.length)) < 14))) return { fixed: null, best: [] };
     if (own !== undefined && (n === 2 || inTelugu && te !== undefined)) keep = -1;
     if (own === undefined && te !== undefined) keep = te < 6 ? -1 : Math.min(keep, te / 2 + (inTelugu ? 0 : 2));
     if (n === 2) keep = Math.min(keep, 7);

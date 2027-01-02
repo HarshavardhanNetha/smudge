@@ -25,7 +25,7 @@ refactor refactored refactoring typecheck typechecked tokenizer tokenizers embed
 stacktrace backtrace segfault malloc printf println iterable iterator memoize memoized debounce debounced throttled idempotent
 deserialize serialize serializer parser parsers transpile transpiled polyfill polyfills dropdown navbar sidebar tooltip tooltips
 checkbox checkboxes textarea iframe iframes favicon viewport sprite sprites shader shaders webgl codec codecs bitrate
-lgtm nit wip xls xlsx pptx docx mockup mockups wireframe wireframes screenshare hotkey hotkeys keybinding keybindings""".split()
+lgtm nit wip xls xlsx pptx docx mockup mockups wireframe wireframes screenshare hotkey hotkeys keybinding keybindings subitem subitems upstash substack substep substeps sublist sublists""".split()
 # Real tags, but far more often a slip for "ask", "set" and "get".
 SLIPS = set("aks swt gwt".split())
 tags = {}
@@ -34,6 +34,9 @@ for f in glob.glob(f"{src}/p*.json"):
         for part in re.split(r"[-.#+]", t["name"]):
             # Two letters are too easily a slip ("ot", "fo").
             if re.fullmatch("[a-z]{3,20}", part): tags[part] = max(tags.get(part, 0), t["count"])
-words = sorted((set(tags) | set(HAND)) - known - SLIPS)
+# Commands and subcommands found on a Mac (git, docker, brew, npm and /usr/bin) that were being changed, such as "mkdir" and "reflog".
+# The few that are one slip from an everyday word ("shar") are left out.
+COMMANDS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "commands.txt")).read().split()
+words = sorted((set(tags) | set(HAND) | set(COMMANDS)) - known - SLIPS)
 open(f"{out}/tech.txt", "w").write("\n".join(words) + "\n")
 print(len(words), "words,", len(set(HAND) - known), "by hand")

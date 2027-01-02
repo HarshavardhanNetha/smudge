@@ -38,6 +38,12 @@ final class DecoderTests: XCTestCase {
         }
         for (slip, want) in [("comission", "commission"), ("interresting", "interesting"), ("recommand", "recommend")] { XCTAssertEqual(fix(slip), want) }
     }
+    func testNothingTurnsIntoASwearWordByAccident() {
+        for w in ["heroku", "shipt", "tts", "bsdtar", "sexton", "analyis", "cucmber"] {
+            let became = fix(w)
+            XCTAssertFalse(["heroin", "shit", "tits", "bastard", "sex", "anal", "cum"].contains(became), "\(w) -> \(became)")
+        }
+    }
     func testTechWordsAreLeftAlone() {
         for w in ["smtp", "php", "django", "numpy", "heroku", "awk", "grep", "chmod", "ansible", "vite", "mutex", "idx", "kwargs", "cors", "graphql",
                   "mockups", "favicons", "webhooks", "subdomain", "lgtm"] {

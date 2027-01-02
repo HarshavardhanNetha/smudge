@@ -92,7 +92,8 @@ curl -Lo big.txt  https://norvig.com/big.txt
 cd - && swift run -c release smudge-eval /tmp/smudge-data --telugu bundled
 ```
 
-Watch the last line, good words wrongly changed. If it goes up, say why that is worth it. Add a test with the word that started it.
+Watch the last line, good words wrongly changed. If it goes up, say why that is worth it. Add the line that started it to
+`Tests/SmudgeCoreTests/ReportedTests.swift`, which holds every mistake ever reported, so none of them comes back.
 
 ## Other languages in English letters
 
