@@ -10,6 +10,7 @@ def top(name, n):
         if not any(r in w for r in RUDE): out.append(f"{w} {float(c):.1f}")
         if len(out) == n: break
     return ",".join(out)
+tech = ",".join(f"{w} 18" for w in open(f"{res}/tech.txt").read().split())
 with open(f"{here}/../docs/words.js", "w") as f:
     f.write("// Made by scripts/build-demo.py. Word data: CC BY-SA 4.0, credits in the README.\n")
-    f.write(f'const WORDS="{top("lexicon", 24000)}";\nconst TELUGU="{top("telugu", 3000)}";\n')
+    f.write(f'const WORDS="{top("lexicon", 24000)},{tech}";\nconst TELUGU="{top("telugu", 3000)}";\n')

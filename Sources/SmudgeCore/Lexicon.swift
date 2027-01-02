@@ -18,14 +18,22 @@ public struct Lexicon {
     }
     private(set) var nodes: [Node] = [Node()]
 
-    public static func bundled() throws -> Lexicon { Lexicon(words: try resource("lexicon"), pairs: try resource("bigrams")) }
+    public static func bundled() throws -> Lexicon {
+        var lexicon = Lexicon(words: try resource("lexicon"), pairs: try resource("bigrams"))
+        // Words from code are here to be left alone. They are priced as rare, so a slip becomes one only when it is very close:
+        // "typerror" is "typeerror", but "mockups" is not "mockito".
+        let tech = String(decoding: try resource("tech", "txt"), as: UTF8.self).split(separator: "\n").map(String.init)
+        for word in tech { lexicon.add(word, cost: 18) }
+        for word in tech where word.count > 3 && !word.hasSuffix("s") { lexicon.add(word + "s", cost: 19) }
+        return lexicon
+    }
 
-    static func resource(_ file: String) throws -> Data {
+    static func resource(_ file: String, _ kind: String = "tsv") throws -> Data {
         let name = "Smudge_SmudgeCore.bundle"
         // Inside Smudge.app the data sits in Contents/Resources; during development SwiftPM places it.
         let packaged = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent(name)) }
         let bundle = packaged ?? Bundle.module
-        guard let url = bundle.url(forResource: file, withExtension: "tsv") else { throw CocoaError(.fileNoSuchFile) }
+        guard let url = bundle.url(forResource: file, withExtension: kind) else { throw CocoaError(.fileNoSuchFile) }
         return try Data(contentsOf: url)
     }
 

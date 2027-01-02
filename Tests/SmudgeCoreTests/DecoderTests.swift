@@ -23,6 +23,29 @@ final class DecoderTests: XCTestCase {
     func testBrushedExtraKeyIsDropped() {
         XCTAssertEqual(fix("keyboiard"), "keyboard")
     }
+    func testLongWordsHaveRoomForMoreSlips() {
+        XCTAssertEqual(fix("discritbution"), "distribution")
+        XCTAssertEqual(fix("orientatation"), "orientation")
+    }
+    func testAWordWithABeginningPutInFrontIsLeftAlone() {
+        for w in ["misattribution", "reauthentication", "reauthenticate", "preprocessing", "unassigned", "multitenant", "autoscaling"] {
+            XCTAssertNil(sharedDecoder.correct(w, previous: nil), w)
+        }
+        for (slip, want) in [("comission", "commission"), ("interresting", "interesting"), ("recommand", "recommend")] { XCTAssertEqual(fix(slip), want) }
+    }
+    func testTechWordsAreLeftAlone() {
+        for w in ["smtp", "php", "django", "numpy", "heroku", "awk", "grep", "chmod", "ansible", "vite", "mutex", "idx", "kwargs", "cors", "graphql",
+                  "mockups", "favicons", "webhooks", "subdomain", "lgtm"] {
+            XCTAssertNil(sharedDecoder.correct(w, previous: "the"), w)
+        }
+    }
+    func testSlipsInTechWordsAreFixedOnlyWhenVeryClose() {
+        XCTAssertEqual(fix("ngnix"), "nginx"); XCTAssertEqual(fix("djnago"), "django"); XCTAssertEqual(fix("smpt"), "smtp")
+        for (typed, not) in [("sunsetting", "substring"), ("axdom", "addon")] { XCTAssertNotEqual(fix(typed), not) }
+    }
+    func testEverydaySlipsStillWinOverTechWords() {
+        XCTAssertEqual(fix("aks"), "ask"); XCTAssertEqual(fix("teh"), "the"); XCTAssertEqual(fix("adn"), "and")
+    }
     func testSwappedAroundASkippedLetter() {
         XCTAssertEqual(fix("eveyitng"), "everything")
         XCTAssertEqual(fix("noitng"), "nothing")

@@ -16,6 +16,9 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(sharedDecoder.correct("alled", previous: nil), "allied")
         XCTAssertEqual(decoder("w\tallowed\t60\nw\tthe\t900\n").correct("alled", previous: nil), "allowed")
     }
+    func testAWordYouUseIsFoundThroughManySlips() {
+        XCTAssertEqual(decoder("w\taltogether\t20\nw\tthe\t9000\n").correct("alotogerhte", previous: nil), "altogether")
+    }
     func testYourWordPairsCount() {
         let words = "w\tzorblax\t40\nw\tbat\t50\nw\tbet\t50\nw\tthe\t900\n"
         XCTAssertEqual(decoder(words).correct("bst", previous: "zorblax"), "bat")

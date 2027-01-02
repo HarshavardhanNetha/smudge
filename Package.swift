@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "SmudgeCore", resources: [.copy("Resources/lexicon.tsv"), .copy("Resources/bigrams.tsv"),
-                                                  .copy("Resources/telugu.tsv")],
+                                                  .copy("Resources/telugu.tsv"), .copy("Resources/tech.txt")],
                 swiftSettings: [.unsafeFlags(["-O"])]),
         .executableTarget(name: "Smudge", dependencies: ["SmudgeCore"]),
         .executableTarget(name: "smudge-eval", dependencies: ["SmudgeCore"]),

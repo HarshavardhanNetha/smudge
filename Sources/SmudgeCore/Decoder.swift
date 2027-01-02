@@ -15,7 +15,7 @@ public struct Tuning {
     public var missedSpace = 3.0
     public var unknownWord = 14.6       // what a word we don't know costs if left as typed
     public var unknownPerMissing = 1.1  // short unknown words are more often abbreviations
-    public var unknownPerExtra = 0.6    // long unknown words are rarely meant, and have room for more slips
+    public var unknownPerExtra = 0.8    // long unknown words are rarely meant, and have room for more slips
     public var nameBonus = 5.9          // capitalised unknown words are usually names
     public var midSentenceName = 3.0    // ...even more so inside a sentence
     public var shortWordLimit = 7.0     // most an unknown two-letter word may cost to fix
@@ -108,6 +108,7 @@ public final class Decoder {
             return correct(owner, previous: previous, gaps: gaps.map { Array($0.dropLast(2)) }, inTelugu: inTelugu)
                 .flatMap { $0.contains(" ") || $0.contains("'") ? nil : $0 + "'s" }
         }
+        if lexicon.id(word) == nil, isBuilt(word) { return nil }
         let before = previous.flatMap { lexicon.id($0.lowercased()) }
 
         var keep: Double
@@ -130,6 +131,17 @@ public final class Decoder {
                               limit: word.utf8.count == 2 ? min(keep, tuning.shortWordLimit) : keep), best.text != word else { return nil }
         return shape == .capitalised ? best.text.prefix(1).uppercased() + best.text.dropFirst() : Self.present(best.text)
     }
+
+    /// "reauthentication" and "misattribution" are no one's slip: a real word with a beginning put in front.
+    /// Not "co", "de", "dis" or "inter": those mostly hide slips, such as "comission" and "interresting".
+    private func isBuilt(_ word: String) -> Bool {
+        Self.beginnings.contains { start, least in
+            let rest = word.dropFirst(start.count)
+            return word.hasPrefix(start) && rest.count >= least && lexicon.id(String(rest)).map { lexicon.cost[Int($0)] < 14 } == true
+        }
+    }
+    private static let beginnings = [("re", 8), ("un", 8), ("pre", 8), ("mis", 8), ("sub", 8), ("non", 6), ("multi", 6), ("auto", 6), ("over", 6), ("under", 6),
+                                     ("micro", 6), ("anti", 6)]
 
     private static let writtenThisWay: Set<String> = ["gcloud", "ngrok", "ghz", "mhz", "khz"]
 

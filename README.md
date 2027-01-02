@@ -105,6 +105,7 @@ Each word is read as noisy finger positions and compared with about 84,000 words
 - how far each key is from the one that was probably meant
 - swapped, doubled, missed and stray letters, and missed spaces
 - how common the word is, and how well it follows the previous word
+- about 850 words from code, such as `smtp`, `django` and `kwargs`, are left alone, and a slip becomes one only when it is very close
 - the first letter is trusted most
 - shift held too long: `WHy` becomes `Why`, while `PRs` and `IDs` stay
 - `/` or `>` typed for `?`: `what say/` at the end of a line becomes `what say?`
@@ -127,9 +128,9 @@ Both got exactly the same words. Share turned into the right word:
 | | Smudge | Apple |
 |---|---|---|
 | Common misspellings, from Wikipedia (1,637) | 81.5% | 79.7% |
-| Very bad spelling, from the Birkbeck list (4,000) | 39.0% | 33.7% |
-| One slip in a word, made by a program (4,000) | 85.7% | 77.0% |
-| Two slips in a word, made by a program (4,000) | 81.3% | 62.4% |
+| Very bad spelling, from the Birkbeck list (4,000) | 39.6% | 33.7% |
+| One slip in a word, made by a program (4,000) | 85.6% | 77.0% |
+| Two slips in a word, made by a program (4,000) | 81.6% | 62.4% |
 | Good words wrongly changed, lower is better (10,000) | 0.3% | 0.4% |
 
 So: about even on common misspellings and on leaving good words alone, and ahead when typing gets messy. Two cautions. The program
@@ -146,7 +147,7 @@ swift run -c release smudge-eval <data dir> --telugu bundled --apple    # the ta
 
 `<data dir>` holds the word lists below, two typo lists (`wiki.txt`, `birk.txt`, from
 [Roger Mitton's corpora](https://www.dcs.bbk.ac.uk/~ROGER/corpora.html)) and `big.txt` from [norvig.com](https://norvig.com).
-`scripts/build-lexicon.py` and `scripts/build-telugu.py` rebuild the bundled word data;
+`scripts/build-lexicon.py`, `scripts/build-tech.py` and `scripts/build-telugu.py` rebuild the bundled word data;
 add `--telugu bundled` to score with Telugu on.
 
 ## Contributing
@@ -161,4 +162,5 @@ The code is [MIT](LICENSE). The word data in `Sources/SmudgeCore/Resources` is
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) frequency dictionaries by Wolf Garbe (MIT)
 - [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (CC BY-SA 4.0), from OpenSubtitles
 - [Dakshina](https://github.com/google-research-datasets/dakshina) by Google Research (CC BY-SA 4.0), for Telugu spellings
+- [Stack Overflow](https://stackoverflow.com/tags) tags (CC BY-SA 4.0), for words from code
 - [tenglish-collo](https://huggingface.co/datasets/sril32996/tenglish-collo) by sril32996 (MIT), for everyday Telugu

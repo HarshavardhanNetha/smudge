@@ -133,7 +133,7 @@ func versusApple(part: Int?) {
             let r = cases.map { c in good ? f(c) != c.typed : f(c).lowercased() == c.meant }
             return (r.filter { $0 }.count, r)
         }
-        let us = count { decoder.correct($0.typed, previous: $0.previous) ?? $0.typed }, them = count { apple($0.typed, $0.previous) }
+        let us = count { decoder.correct($0.typed, previous: $0.previous) ?? $0.typed }, them = args.contains("--ours") ? (hit: 0, both: us.both) : count { apple($0.typed, $0.previous) }
         let onlyUs = zip(us.both, them.both).filter { $0 && !$1 }.count, onlyThem = zip(us.both, them.both).filter { !$0 && $1 }.count
         print("\(name.padding(toLength: 24, withPad: " ", startingAt: 0)) n=\(cases.count)  Smudge \(pct(us.hit, cases.count))  Apple \(pct(them.hit, cases.count))  only Smudge \(onlyUs)  only Apple \(onlyThem)")
     }
