@@ -23,6 +23,10 @@ final class DecoderTests: XCTestCase {
     func testBrushedExtraKeyIsDropped() {
         XCTAssertEqual(fix("keyboiard"), "keyboard")
     }
+    func testSwappedAroundASkippedLetter() {
+        XCTAssertEqual(fix("eveyitng"), "everything")
+        XCTAssertEqual(fix("noitng"), "nothing")
+    }
     func testSeveralSlipsInOneWord() {
         XCTAssertEqual(fix("tomorriw"), "tomorrow")
         XCTAssertEqual(fix("definitly"), "definitely")

@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         .appendingPathComponent("Smudge/my-words.txt")
     /// How often you use each word and word pair. Optional, made outside the app, never leaves this Mac.
     private var profileFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-typing.tsv") }
+    private var countsFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-counts.tsv") }
+    private var counts: WordCounts!
     private var rulesFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-rules.txt") }
     private var testing: Bool { CommandLine.arguments.contains("--self-test") }
     private var heldBack: String?
@@ -27,7 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let decoder = Decoder(lexicon: try Lexicon.bundled())
             decoder.telugu = try Telugu.bundled()
             if !testing, let mine = try? Data(contentsOf: profileFile) { decoder.personalise(mine) }
-            session = TypingSession(decoder: decoder, personal: personal)
+            counts = WordCounts(file: testing ? nil : countsFile)
+            session = TypingSession(decoder: decoder, personal: personal, counts: counts)
             if testing { session.rules = Rules(text: "") } else {
                 loadRules()
                 let file = rulesFile
@@ -53,13 +56,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.rules.appChanged(to: app)
                 self.tap.appChanged()
                 self.rules.refresh()
-                if !self.testing { self.personal.reload(); self.loadRules() }
+                if !self.testing { self.personal.reload(); self.loadRules(); self.session.adoptWords(); self.counts.save() }
             }
             showState()
         }
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         waitForPermission()
     }
+
+    func applicationWillTerminate(_ note: Notification) { tap?.sync { counts.save(now: true) } }
 
     private static func addRule(_ line: String, to file: URL) {
         guard var text = try? String(contentsOf: file, encoding: .utf8) else { return }

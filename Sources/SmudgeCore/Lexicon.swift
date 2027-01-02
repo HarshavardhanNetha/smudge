@@ -6,6 +6,9 @@ public struct Lexicon {
     private(set) var cost: [Float] = []
     private var ids: [String: Int32] = [:]
     private var pairs: [UInt64: Float] = [:]
+    private var general: [Float] = []                // cost before anyone's own use is mixed in
+    private var uses: [Int32: Double] = [:], allUses = 0.0
+    private var yours: Set<String> = []              // words that are only here because you use them
 
     /// Trie, stored flat: node 0 is the root.
     struct Node {
@@ -49,7 +52,7 @@ public struct Lexicon {
     private mutating func add(_ word: String, cost c: Float) {
         guard ids[word] == nil else { return }
         let id = Int32(words.count)
-        words.append(word); cost.append(c); ids[word] = id
+        words.append(word); cost.append(c); general.append(c); ids[word] = id
         let path = word.utf8.compactMap(Keyboard.index)
         guard path.count == word.utf8.count else { return }
         var node = 0
@@ -71,22 +74,14 @@ public struct Lexicon {
     mutating func personalise(words mine: [String: Double], pairs minePairs: [(String, String, Double)]) {
         let total = mine.values.reduce(0, +)
         guard total > 0 else { return }
-        let share = 0.4 * min(1, total / 5000)          // a small sample says little
+        // A long history is scaled down, so that what you type from now on can still shift it.
+        let scale = min(1, 50000 / total)
+        allUses += total * scale
         for (word, count) in mine {
-            let p = share * count / total
-            if let id = ids[word] {
-                let c = Float(-log((1 - share) * exp(-Double(cost[Int(id)])) + p))
-                cost[Int(id)] = c
-                var node = 0
-                for s in word.utf8.compactMap(Keyboard.index) {
-                    var child = nodes[node].firstChild
-                    while child >= 0, nodes[Int(child)].symbol != UInt8(s) { child = nodes[Int(child)].nextSibling }
-                    guard child >= 0 else { break }
-                    node = Int(child); nodes[node].cheapest = min(nodes[node].cheapest, c)
-                }
-            } else {
-                add(word, cost: Float(-log(max(p, 4e-6))))
-            }
+            if ids[word] == nil { add(word, cost: .infinity) }
+            guard let id = ids[word] else { continue }
+            uses[id, default: 0] += count * scale
+            reprice(id)
         }
         for (a, b, count) in minePairs {
             guard let x = ids[a], let y = ids[b], let uses = mine[a] else { continue }
@@ -95,6 +90,51 @@ public struct Lexicon {
             pairs[key] = Float(-log(max(0.6 * known + 0.4 * min(p, 1), 1e-9)))
         }
     }
+
+    private mutating func reprice(_ id: Int32) {
+        let share = 0.4 * min(1, allUses / 5000)          // a small sample says little
+        let p = (1 - share) * exp(-Double(general[Int(id)])) + share * uses[id, default: 0] / max(allUses, 1)
+        let c = Float(-log(max(p, general[Int(id)].isFinite ? 0 : 4e-6)))
+        cost[Int(id)] = c
+        var node = 0
+        for s in words[Int(id)].utf8.compactMap(Keyboard.index) {
+            guard let child = child(of: node, UInt8(s)) else { break }
+            node = child; nodes[node].cheapest = min(nodes[node].cheapest, c)
+        }
+    }
+
+    private func child(of node: Int, _ symbol: UInt8) -> Int? {
+        var child = nodes[node].firstChild
+        while child >= 0, nodes[Int(child)].symbol != symbol { child = nodes[Int(child)].nextSibling }
+        return child >= 0 ? Int(child) : nil
+    }
+
+    /// You used this word `times` more.
+    mutating func used(_ word: String, times: Double = 1) {
+        allUses += times
+        guard let id = ids[word] else { return }
+        uses[id, default: 0] += times
+        reprice(id)
+    }
+
+    /// Makes a word of yours one that slips can be fixed into, like any other.
+    mutating func adopt(_ word: String) {
+        guard ids[word] == nil, word.utf8.allSatisfy({ Keyboard.index($0) != nil }) else { return }
+        yours.insert(word)
+        add(word, cost: .infinity)
+        if let id = ids[word] { reprice(id) }
+    }
+
+    /// Takes back `adopt`.
+    mutating func drop(_ word: String) {
+        guard yours.remove(word) != nil, let id = ids.removeValue(forKey: word) else { return }
+        uses[id] = nil
+        var node = 0
+        for s in word.utf8.compactMap(Keyboard.index) { guard let c = child(of: node, UInt8(s)) else { return }; node = c }
+        nodes[node].word = -1
+    }
+
+    var adopted: Set<String> { yours }
 
     func id(_ word: String) -> Int32? { ids[word] }
 

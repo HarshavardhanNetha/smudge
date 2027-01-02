@@ -11,11 +11,12 @@ every idea gets held against that line. Smudge stays good by staying small.
 
 1. **Think like a swipe.** Ask which word best explains the keys that were hit. Never ask how well someone writes.
 2. **When unsure, leave the word alone.** Spoiling a good word is worse than missing a typo.
-3. **One key takes it back.** Backspace undoes any fix, right away.
+3. **⌘Z takes a fix back, and no other key changes its meaning.** Backspace once did both jobs and ate people's last letters.
 4. **Learn from what people already do** before adding a setting.
 5. **What it learned is theirs.** Plain text they can open, read and edit.
 6. **Nothing leaves the Mac.** No network code, no analytics.
-7. **Never write down what someone types.** Logs hold timings and counts, not words.
+7. **Never write down what someone types.** Logs hold timings and counts, not words. What it learned is single words with a
+   number, after three uses: no sentences, no order, no times.
 8. **Never hold up a key.** Anything asked of another app runs in the background.
 
 ### Anti-rules: what we say no to, even when it's done well

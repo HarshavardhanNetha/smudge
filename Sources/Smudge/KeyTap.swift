@@ -65,6 +65,7 @@ final class KeyTap {
     }
 
     private var memory = PromptMemory()
+    private var tookBack = false
     private func moved() { session.reset(startIsClean: false); rules.cursorMoved(); memory.cursorMoved() }
     /// The user switched apps. Call inside `sync`.
     func appChanged() { moved() }
@@ -82,14 +83,24 @@ final class KeyTap {
         rules.refresh()
         let flags = event.flags
         let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        // Command-Z right after a fix takes it back. Any other time it belongs to the app.
+        if code == kVK_ANSI_Z, flags.contains(.maskCommand), flags.isDisjoint(with: [.maskShift, .maskControl, .maskAlternate]) {
+            if let edit = session.takeBack() {
+                log.notice("taken back: delete \(edit.delete), add \(edit.insert.count)")
+                tookBack = true; send(edit, proxy)
+                return false
+            }
+            if tookBack, event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return false }      // still holding it
+        }
+        tookBack = false
         if flags.contains(.maskCommand) || flags.contains(.maskControl) { moved(); return true }
 
         switch code {
         case kVK_Delete:
             if flags.contains(.maskAlternate) { session.deleteWord(); return true }
-            guard let edit = session.backspace() else { return true }
-            send(edit, proxy)
-            return false
+            if session.canTakeBack { log.notice("backspace right after a fix") }
+            session.backspace()
+            return true
         case kVK_Space where flags.contains(.maskShift):     // shift-space: keep this word as typed
             _ = session.boundary(" ", keep: true)
             event.flags = flags.subtracting(.maskShift)
@@ -120,7 +131,8 @@ final class KeyTap {
         let inClaude = rules.mode == .claudeOnly
         session.commandPrefixes = AppRules.terminals.contains(rules.bundle) ? ["/", "!"] : []
         // The browser's own completion moves the cursor in the address bar, so a fix there lands in the wrong place too.
-        let edit = session.boundary(space, keep: rules.maybeAddressBar)
+        // Where nothing is fixed, nothing is learned either: what is typed in a shell can be a password.
+        let edit = session.boundary(space, keep: rules.maybeAddressBar, learns: !inClaude || memory.allows(seen: rules.claudePrompt))
         if space.isNewline, rules.isBrowser { rules.cursorMoved() }      // return may have opened a page
         if let note = session.note { log.notice("\(note, privacy: .public)") }
         guard let edit else { return true }

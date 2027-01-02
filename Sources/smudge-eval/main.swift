@@ -36,6 +36,19 @@ if let i = args.firstIndex(of: "--why"), i + 1 < args.count {      // --why word
     print("result:", decoder.correct(args[i + 1], previous: previous) ?? "(left)")
     exit(0)
 }
+if let i = args.firstIndex(of: "--replay"), i + 1 < args.count {    // --pairs, but typed in order, learning on the way (--no-learning to compare)
+    let learned = PersonalWords(file: nil), session = TypingSession(decoder: decoder, personal: learned, rules: Rules(text: ""))
+    var time = 0.0, out = ""
+    for row in String(decoding: try Data(contentsOf: URL(fileURLWithPath: args[i + 1])), as: UTF8.self).split(separator: "\n") {
+        let f = row.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        if f[0].isEmpty { _ = session.boundary("\n", learns: !args.contains("--no-learning")) }
+        for c in f[1] { time += 0.12; session.key(c, at: time) }
+        let fixed = session.boundary(" ", learns: !args.contains("--no-learning")) == nil ? "" : session.lastFix!.fixed
+        out += "\(f[0])\t\(f[1])\t\(fixed)\n"
+    }
+    print(out, terminator: "")
+    FileHandle.standardError.write(Data("learned: \(learned.learned.sorted().joined(separator: " "))\n".utf8)); exit(0)
+}
 if let i = args.firstIndex(of: "--pairs"), i + 1 < args.count {    // lines of: previous <tab> typed; prints what each becomes
     let rows = String(decoding: try Data(contentsOf: URL(fileURLWithPath: args[i + 1])), as: UTF8.self).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
     var out = [String](repeating: "", count: rows.count)

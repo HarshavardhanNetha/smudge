@@ -60,19 +60,25 @@ To fix a word, Smudge has to see the keys you press. So, plainly:
 
 - There is no network code in it. Nothing you type leaves your Mac.
 - What you type is held in memory for the current line only, and never written down.
-- It saves the words and fixes it learned from you, and unknown words you've used three times, in `~/Library/Application Support/Smudge/`.
+- It saves the words and fixes it learned from you, and how often you use each word, in `~/Library/Application Support/Smudge/`.
+  Single words with a number, after three uses. Never sentences, word order or times. Delete `my-counts.tsv` to start over.
 - Its log holds timings and counts, never words.
 - macOS hides password fields from it.
 
 ## Keep a word exactly as typed
 
 - **Shift+Space** instead of Space leaves that word alone. So do quotes around a single word: `"teh"`.
-- **Backspace right after a fix** brings back what you typed. Press space and it stays that way. Do that twice and the word is kept
-  for good.
+- **⌘Z right after a fix** brings back what you typed, and it stays. Do that twice and the word is kept for good. Any other time ⌘Z
+  belongs to the app.
+- **Backspace** is just backspace. It deletes what is on the screen, one character at a time, fix or no fix.
 - **My words…** in the menu lists words that are never changed.
 - **My rules…** lists replacements that always happen, such as `i = I` or `omw = on my way`.
 
-It also learns from your own corrections. Put the same slip right by hand twice and it becomes a rule. Fix a kept word by hand and
+It also learns as you type. A word it doesn't know, used three times, joins your words, and from then on slips are fixed into it.
+The words you use most win close calls, and old ones fade as new ones take over. A word counts only once you've typed the next one,
+so a slip you go back and fix teaches it nothing. Nothing is learned in a terminal outside Claude Code's prompt.
+
+It learns from your own corrections too. Put the same slip right by hand twice and it becomes a rule. Fix a kept word by hand and
 it comes off your list.
 
 ## Where it works

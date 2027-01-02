@@ -17,12 +17,12 @@ const Engine = (() => {
   for (let a = 0; a < N; a++) for (let m = 0; m < N; m++) for (let b = 0; b < N; b++)
     PATH[(a * N + m) * N + b] = a !== b && D[a * N + m] + D[m * N + b] - D[a * N + b] < .45;
   const all = [...words].map(([word, rare]) => ({ word, rare: rare / 2, c: codes(word) }));
-  const R = [0, 1, 2].map(() => new Float64Array(32));
+  const R = [0, 1, 2, 3].map(() => new Float64Array(32));
 
   const extras = k => Array.from(k, (x, i) => (i && k[i - 1] === x ? 1.7 : [k[i - 1], k[i + 1]].some(o => o !== undefined && near(x, o)) ? 3.5 : 6) + (i ? 0 : FIRST));
   // Cost of having hit keys `k` while meaning `w`, or Infinity once it passes `limit`.
   function slips(k, extra, w, limit) {
-    const n = k.length; let [up2, up, row] = R;
+    const n = k.length; let [up3, up2, up, row] = R;
     up[0] = 0; for (let i = 0; i < n; i++) up[i + 1] = up[i] + extra[i];
     for (let d = 0; d < w.length; d++) {
       const c = w[d], prev = d ? w[d - 1] : -1; let least = Infinity;
@@ -33,11 +33,13 @@ const Engine = (() => {
           if (!d && s) s += n === 2 ? 1 : FIRST;
           v = Math.min(v, up[i - 1] + s, row[i - 1] + extra[i - 1]);
           if (i > 1 && d && x === prev && k[i - 2] === c && x !== c) v = Math.min(v, up2[i - 2] + SWAP + (d === 1 ? FIRST / 2 : 0));
+          // swapped around a letter that was skipped: "thi" typed as "it"
+          if (i > 1 && d > 1 && x === w[d - 2] && k[i - 2] === c && x !== c) v = Math.min(v, up3[i - 2] + SWAP + 1.9 + (d === 2 ? FIRST / 2 : 0));
         }
-        row[i] = v; least = Math.min(least, v, up[i] + SWAP);
+        row[i] = v; least = Math.min(least, v, up[i] + SWAP, d ? up2[i] + SWAP + 1.9 : Infinity);
       }
       if (least > limit) return Infinity;
-      [up2, up, row] = [up, row, up2];
+      [up3, up2, up, row] = [up2, up, row, up3];
     }
     return up[n];
   }

@@ -8,10 +8,11 @@ final class SelfTest {
     private let cases: [(keys: String, want: String)] = [
         ("i wll type on teh keybord ", "i will type on the keyboard "),
         ("so becausr waht yiu ", "so because what you "),
-        ("see teh ⌫", "see teh"),
+        ("becaus ⌫", "because"),
+        ("becaus ⌫e ", "because "),
         ("miniaml ⌫⌫⌫⌫mal ", "minimal "),
-        ("colsing ⌫⌫⌫⌫⌫⌫⌫losing ", "closing "),
-        ("teh ⌫ and teh ", "teh and the "),
+        ("seggregated ⌫", "segregated"),
+        ("see teh ⌘and teh ", "see teh and the "),
         ("good mornibg, ", "good morning, ")]
 
     func run() {
@@ -32,6 +33,7 @@ final class SelfTest {
                     guard DispatchQueue.main.sync(execute: { NSApp.isActive && window.isKeyWindow }) else { print("STOPPED: lost focus"); exit(3) }
                     switch k {
                     case "⌫": press(kVK_Delete, "\u{8}")
+                    case "⌘": press(kVK_ANSI_Z, "z", .maskCommand)
                     case " ": press(kVK_Space, " ")
                     default: press(kVK_ANSI_A, String(k))
                     }
@@ -46,10 +48,10 @@ final class SelfTest {
         }
     }
 
-    private func press(_ code: Int, _ text: String) {
+    private func press(_ code: Int, _ text: String, _ flags: CGEventFlags = []) {
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)!
-            let u = Array(text.utf16); e.flags = []
+            let u = Array(text.utf16); e.flags = flags
             e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
             e.post(tap: .cghidEventTap)
         }

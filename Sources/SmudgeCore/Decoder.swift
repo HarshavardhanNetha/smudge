@@ -65,6 +65,16 @@ public final class Decoder {
         lexicon.personalise(words: words, pairs: pairs)
     }
 
+    public func used(_ word: String, times: Double = 1) { lexicon.used(word, times: times) }
+
+    /// Words of yours that slips may be fixed into: on your list, used often enough, and long enough not to be hit by accident.
+    /// Never Telugu, which has no one right spelling.
+    public func adopt(from list: Set<String>, used counts: [String: Double]) {
+        let fit = list.filter { $0.count > 3 && (counts[$0] ?? 0) >= WordCounts.enough && telugu?.cost($0) == nil }
+        for w in lexicon.adopted where !fit.contains(w) { lexicon.drop(w) }
+        for w in fit where lexicon.id(w) == nil { lexicon.adopt(w); lexicon.used(w, times: counts[w] ?? 0) }
+    }
+
     public func isKnown(_ word: String) -> Bool { lexicon.id(word.lowercased()) != nil }
 
     /// Could `typed` be a slip for `meant`, rather than a change of mind? Real words and Telugu never count as slips.
@@ -325,9 +335,14 @@ private struct Slips {
                 if i > 1, depth > 0, k == last, keys[i - 2] == letter, k != letter {
                     c = min(c, rows[up2 + i - 2] + tuning.swap + (depth == 1 ? tuning.firstLetter / 2 : 0))
                 }
+                // Swapped around a letter that was skipped: "thi" typed as "it", as in "eveyitng".
+                if i > 1, depth > 1, k == path[depth - 2], keys[i - 2] == letter, k != letter {
+                    c = min(c, rows[up2 - width + i - 2] + tuning.swap + tuning.omission + (depth == 2 ? tuning.firstLetter / 2 : 0))
+                }
             }
             rows[row + i] = c
             least = min(least, c, rows[up + i] + tuning.swap)
+            if depth > 0 { least = min(least, rows[up2 + i] + tuning.swap + tuning.omission) }
         }
         return least
     }

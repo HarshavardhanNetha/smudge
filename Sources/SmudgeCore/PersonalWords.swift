@@ -1,9 +1,9 @@
 import Foundation
 
-/// Words that are yours: never corrected. Kept as a plain text file, one per line.
+/// Words that are yours: never corrected, and once you use them often, slips are fixed into them. Kept as a plain text file, one per line.
 public final class PersonalWords {
     private let file: URL?
-    private var learned: Set<String> = []
+    public private(set) var learned: Set<String> = []
     private var seen: [String: Int] = [:]        // in memory only, until a word earns its place
 
     public init(file: URL?) {

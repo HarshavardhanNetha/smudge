@@ -15,7 +15,9 @@ final class Field {
         for c in keys {
             clock += 0.12
             if c == "⌫" {
-                if let undo = session.backspace() { apply(undo) } else if !text.isEmpty { text.removeLast() }
+                session.backspace(); if !text.isEmpty { text.removeLast() }
+            } else if c == "⌘" {                      // command-Z
+                if let back = session.takeBack() { apply(back) }
             } else if c == "␣" {                      // shift-space
                 if let e = session.boundary(" ", keep: true) { apply(e) }
                 text.append(" ")
@@ -41,38 +43,39 @@ final class TypingSessionTests: XCTestCase {
     func testReturnFixesTheLastWordFirst() {
         XCTAssertEqual(Field().type("good mornibg\n").text, "good morning\n")
     }
-    func testBackspaceRightAfterAFixBringsBackWhatWasTyped() {
-        XCTAssertEqual(Field().type("see teh ⌫").text, "see teh")
-        XCTAssertEqual(Field().type("how peopl ⌫").text, "how peopl")
+    func testBackspaceOnlyEverDeletesOneCharacter() {
+        XCTAssertEqual(Field().type("see teh ⌫").text, "see the")
+        for slip in ["becaus", "peopl", "minima", "segregatd", "onboardin", "seggregated", "miniaml", "colsing"] {
+            let shown = Field().type(slip + " ").text
+            XCTAssertNotEqual(shown, slip + " ")
+            for n in 1...shown.count { XCTAssertEqual(Field().type(slip + " " + String(repeating: "⌫", count: n)).text, String(shown.dropLast(n)), slip) }
+        }
     }
-    func testBackspaceThenSpaceKeepsTheWordThisOnce() {
+    func testAddingALetterThatWasAlreadyAddedIsPutRight() {      // you noticed the missing "e" too
+        for (slip, end, want) in [("becaus", "e", "because"), ("peopl", "e", "people"), ("minima", "l", "minimal"), ("segregate", "d", "segregated")] {
+            XCTAssertEqual(Field().type(slip + " ⌫" + end + " ").text, want + " ")
+        }
+    }
+    func testDeletingBackToASlipAndRetyping() {
+        for (slip, back, rest, want) in [("miniaml", 4, "mal", "minimal"), ("minmal", 4, "imal", "minimal"), ("teh", 3, "he", "the"), ("becausr", 2, "e", "because"),
+                                         ("colsing", 7, "losing", "closing")] {
+            let personal = PersonalWords(file: nil)
+            XCTAssertEqual(Field(personal: personal).type(slip + " " + String(repeating: "⌫", count: back) + rest + " ").text, want + " ")
+            XCTAssertTrue(personal.learned.isEmpty)
+        }
+    }
+    func testCommandZTakesAFixBackThisOnce() {
         let personal = PersonalWords(file: nil)
-        XCTAssertEqual(Field(personal: personal).type("teh ⌫ and teh ").text, "teh and the ")
+        XCTAssertEqual(Field(personal: personal).type("teh ⌘and teh ").text, "teh and the ")
         XCTAssertFalse(personal.contains("teh"))
     }
     func testTheSecondTimeKeepsItForGood() {
         let personal = PersonalWords(file: nil)
-        XCTAssertEqual(Field(personal: personal).type("teh ⌫ teh ⌫ teh ").text, "teh teh teh ")
+        XCTAssertEqual(Field(personal: personal).type("teh ⌘teh ⌘teh ").text, "teh teh teh ")
         XCTAssertTrue(personal.contains("teh"))
     }
-    /// You saw your own slip, and delete back to it without noticing that it was already fixed.
-    func testDeletingBackToASlipLeavesWhatYouWouldHaveWithoutSmudge() {
-        for (slip, back, rest) in [("miniaml", 4, "mal"), ("minmal", 4, "imal"), ("teh", 3, "he"), ("becausr", 2, "e"), ("peopl", 1, "e")] {
-            for n in 1...slip.count + 1 {
-                let f = Field().type("see " + slip + " " + String(repeating: "⌫", count: n))
-                XCTAssertEqual(f.text, "see " + slip.prefix(slip.count + 1 - n), "\(slip), \(n) back")
-            }
-            let personal = PersonalWords(file: nil), f = Field(personal: personal)
-            f.type(slip + " " + String(repeating: "⌫", count: back) + rest)
-            XCTAssertEqual(f.text, String(slip.prefix(slip.count + 1 - back)) + rest)
-            f.type(" ")
-            XCTAssertFalse(personal.contains(slip), slip)
-        }
-    }
-    func testOneBackspaceAndALetterNeverTeachesTheSlip() {       // how "miniaml" got onto a list
-        let personal = PersonalWords(file: nil)
-        XCTAssertEqual(Field(personal: personal).type("miniaml ⌫l ").text, "minimal ")
-        XCTAssertFalse(personal.contains("miniaml"))
+    func testCommandZIsTheAppsUnlessAFixJustWentIn() {
+        for keys in ["hello ⌘", "teh a⌘", "teh ⌫⌘", "teh ⌘⌘"] { let f = Field().type(keys); XCTAssertNil(f.session.takeBack(), keys) }
     }
     func testBackspaceOnlyToAddACommaTeachesNothing() {
         let personal = PersonalWords(file: nil)
@@ -82,10 +85,10 @@ final class TypingSessionTests: XCTestCase {
     func testFixingTheSameSlipByHandTwiceTeachesIt() {
         let f = Field(); var learned: [String] = []
         f.session.onLearnedFix = { learned.append("\($0)=\($1)") }
-        // Undo "allied", then finish the word by hand.
-        f.type("alled ⌫⌫⌫owed ")
+        // It became "allied": delete back and finish the word by hand.
+        f.type("alled ⌫⌫⌫⌫owed ")
         XCTAssertEqual(f.text, "allowed "); XCTAssertEqual(learned, [])
-        f.type("and alled ⌫⌫⌫owed ")
+        f.type("and alled ⌫⌫⌫⌫owed ")
         XCTAssertEqual(learned, ["alled=allowed"])
         XCTAssertEqual(f.type("alled ").text, "allowed and allowed allowed ")
     }
@@ -163,9 +166,9 @@ final class TypingSessionTests: XCTestCase {
     }
     func testAnUnknownWordUsedThreeTimesIsLearned() {
         let personal = PersonalWords(file: nil)
-        Field(personal: personal).type("zorblax zorblax ")
-        XCTAssertFalse(personal.contains("zorblax"))
-        Field(personal: personal).type("zorblax ")
+        Field(personal: personal).type("zorblax and zorblax and zorblax ")
+        XCTAssertFalse(personal.contains("zorblax"), "still on the third one")
+        Field(personal: personal).type("zorblax is ")
         XCTAssertTrue(personal.contains("zorblax"))
     }
     func testLearnedWordsSurviveARestart() throws {
@@ -228,9 +231,9 @@ final class TypingSessionTests: XCTestCase {
         }
     }
     func testQuestionMarkFixCanBeUndoneAndKept() {
-        XCTAssertEqual(Field().type("is it right> ⌫ ").text, "is it right> ")
+        XCTAssertEqual(Field().type("is it right> ⌘").text, "is it right> ")
         let personal = PersonalWords(file: nil)
-        Field(personal: personal).type("is it right> ⌫ or right> ⌫ ")
+        Field(personal: personal).type("is it right> ⌘or right> ⌘")
         XCTAssertFalse(personal.contains("right"))
         XCTAssertEqual(Field(personal: personal).type("is it right> ").text, "is it right> ")
     }

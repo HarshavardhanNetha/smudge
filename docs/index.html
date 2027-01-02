@@ -92,12 +92,13 @@ footer .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-
   <h2>It learns <i>your</i> words.</h2>
   <p>No training, no settings page. It picks things up from what you already do.</p>
   <div class="rows">
-    <div class="row"><div><kbd>⌫ Backspace</kbd></div><div><h3>Don't like a fix? Press backspace.</h3><p>What you typed comes right back. Press space, and it stays. Do that twice, and Smudge never touches that word again.</p></div></div>
+    <div class="row"><div><kbd>⌘</kbd><kbd>Z</kbd></div><div><h3>Don't like a fix? Undo it.</h3><p>Press ⌘Z right after, and what you typed comes back and stays. Do that twice, and Smudge never touches that word again. Backspace is just backspace.</p></div></div>
     <div class="row"><div class="say"><del>alled</del> → <ins>allowed</ins></div><div><h3>Fixed the same slip yourself, twice?</h3><p>The third time, Smudge does it for you.</p></div></div>
-    <div class="row"><div class="say">turntbloke turntbloke <ins>turntbloke</ins></div><div><h3>Use a word it doesn't know</h3><p>A name, a project, some slang. If it has left that word alone three times, it becomes one of your words.</p></div></div>
+    <div class="row"><div class="say">turntbloke turntbloke <ins>turntbloke</ins></div><div><h3>Use a word it doesn't know</h3><p>A name, a project, some slang. After three times it's one of your words, and your slips get fixed into it too.</p></div></div>
     <div class="row"><div class="say">im → <ins>I'm</ins></div><div><h3>Kept a word by mistake?</h3><p>Fix it by hand once, and Smudge lets it go.</p></div></div>
   </div>
-  <p style="margin-top:12px">All of it sits in two plain text files, <b>My words</b> and <b>My rules</b>. Open them from the menu and change what you like.</p>
+  <p style="margin-top:12px">The words you use most win the close calls, and old ones fade as new ones come in. Words you go back and fix don't count.</p>
+  <p style="margin-top:12px">What it learned sits in plain text files. The two you'd want to edit are <b>My words</b> and <b>My rules</b>, right there in the menu.</p>
   <h3 style="margin-top:56px;font-size:30px">Just this once, leave it alone</h3>
   <div class="pair" style="margin-top:24px"><div><kbd>Shift</kbd><kbd>Space</kbd><p>In place of space, and the word stays exactly as you typed it.</p></div><div><kbd>"teh"</kbd><p>A word in quotes is never touched.</p></div></div>
 </div></section>
@@ -141,7 +142,7 @@ footer .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-
     <div><h3>Does it send what I type anywhere?</h3><p>No. There is no network code in it. The code is all there, so you can check.</p></div>
     <div><h3>Then why does it need Accessibility?</h3><p>It has to see your keys to fix them. That's the one permission it asks for, and you flip that switch yourself.</p></div>
     <div><h3>What about my passwords?</h3><p>macOS hides password fields from it, and it stays off in password managers.</p></div>
-    <div><h3>What does it save?</h3><p>The words it learned and your rules, in a folder on your Mac. The line you're typing is held in memory and then forgotten.</p></div>
+    <div><h3>What does it save?</h3><p>Your words, your rules, and how often you use each word, in a folder on your Mac. Just the word and a number. No sentences, no order, no times.</p></div>
     <div><h3>Do I have to swipe on something?</h3><p>No. Type normally. Only the thinking is borrowed from the swipe.</p></div>
     <div><h3>Will it slow my typing down?</h3><p>You shouldn't notice it. A key usually waits about half a millisecond. In my tests the slowest took under 30.</p></div>
     <div><h3>Where does it work?</h3><p>Most apps. I use it every day in Claude Code in iTerm. WhatsApp, Slack and Google Docs haven't had much testing yet.</p></div>
@@ -201,7 +202,7 @@ $('phone').innerHTML = board('helo', '', '<path class="trail" d="M368 92C300 60 
 $('mac').innerHTML = board('hlo', 'r');
 $('kb').innerHTML = board('keybord', '', line('keybord'));
 
-const ta = $('try'), why = $('why'), kept = new Set(), asked = new Set(); let old = ta.value, undo = null, waiting = null, demo = 0;
+const ta = $('try'), why = $('why'), kept = new Set(), asked = new Set(); let old = ta.value, undo = null, demo = 0;
 const DAYS = 'monday tuesday wednesday thursday friday saturday sunday'.split(' ');
 const show = (typed, fixed, best) => {
   $('kb').innerHTML = board(typed.toLowerCase(), '', line(typed.toLowerCase()));
@@ -218,31 +219,33 @@ const finish = () => {                                   // a space or return wa
   if (z === '/' && end === '\n' && before.length) z = '?';
   const next = a + fixed + z;
   if (next === chunk) { if (/^[a-z]+$/i.test(word) && word.length > 2 && !Engine.knows(word)) note(word, 'Nothing fits well enough, or it looks like a word of your own. So it stays.'); return; }
-  ta.value = text.slice(0, start) + next + end; ta.setSelectionRange(ta.value.length, ta.value.length); undo = { from: start, typed: chunk, word: word.toLowerCase() };
+  ta.value = text.slice(0, start) + next + end; ta.setSelectionRange(ta.value.length, ta.value.length); undo = { from: start, typed: chunk + end, word: word.toLowerCase() };
   fixed !== word && r.fixed ? show(word, fixed, r.best) : note(`${chunk} → ${next}`, 'One of the small rules it follows.');
 };
 const changed = () => {
   const v = ta.value, grew = v.length > old.length && ta.selectionEnd === v.length, c = v.slice(-1);
-  const insists = grew && waiting && /\s/.test(c);      // backspace, then space: "no, I meant that"
-  if (insists) { if (asked.has(waiting)) kept.add(waiting); asked.add(waiting); note(waiting, kept.has(waiting) ? 'Twice now, so it\'s yours. It won\'t be touched again on this page.' : 'Okay, it stays this time. Do it once more and it\'s kept for good.'); }
-  waiting = undo = null;
-  if (grew && !insists && /\s/.test(c)) finish();
+  undo = null;
+  if (grew && /\s/.test(c)) finish();
   old = ta.value;
 };
 ta.addEventListener('input', changed);
-ta.addEventListener('beforeinput', e => {
-  if (e.inputType !== 'deleteContentBackward' || !undo || ta.selectionEnd !== ta.value.length || ta.selectionStart !== ta.selectionEnd) return;
-  e.preventDefault(); ta.value = old = ta.value.slice(0, undo.from) + undo.typed; ta.setSelectionRange(old.length, old.length); waiting = undo.word; undo = null;
-  note(waiting, 'Back to what you typed. Press space and it stays that way.');
-});
+const takeBack = () => {                               // command-Z right after a fix
+  if (!undo) return false;
+  const { word } = undo; ta.value = old = ta.value.slice(0, undo.from) + undo.typed; ta.setSelectionRange(old.length, old.length); undo = null;
+  if (asked.has(word)) kept.add(word); asked.add(word);
+  note(word, kept.has(word) ? 'Twice now, so it\'s yours. It won\'t be touched again on this page.' : 'Back to what you typed. Do it once more and it\'s kept for good.');
+  return true;
+};
+ta.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && takeBack()) e.preventDefault(); });
 const type = text => {                                   // types an example by itself, till you take over
-  const me = ++demo; ta.value = old = ''; undo = waiting = null; let i = 0;
+  const me = ++demo; ta.value = old = ''; undo = null; let i = 0;
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) { for (const c of text) { ta.value += c; ta.selectionStart = ta.selectionEnd = ta.value.length; changed(); } return; }
   (function step() { if (me !== demo || i >= text.length) return; const c = text[i++]; ta.value += c; ta.selectionStart = ta.selectionEnd = ta.value.length; changed(); if (pos[c]) $('kb').innerHTML = board(c); if (/\s/.test(c) && why.dataset.last) $('kb').innerHTML = why.dataset.last; setTimeout(step, /\s/.test(c) ? 420 : 75); })();
 };
 ['pointerdown', 'keydown'].forEach(k => ta.addEventListener(k, () => demo++));
-$('pick').innerHTML = ['becausr im late ', 'nenu meetign ki vastunna ', 'depends om it ', 'autocreccetion '].map((t, i) => `<button type="button" id="ex${i}" data-t="${t}">${t.trim()}</button>`).join('');
-$('pick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) type(b.dataset.t); });
+$('pick').innerHTML = ['becausr im late ', 'nenu meetign ki vastunna ', 'depends om it ', 'autocreccetion '].map((t, i) => `<button type="button" id="ex${i}" data-t="${t}">${t.trim()}</button>`).join('') + '<button type="button" id="back">⌘Z undo a fix</button>';
+$('back').addEventListener('click', () => { demo++; takeBack() || note('Nothing to undo', 'Type something badly first. This takes back the last fix.'); ta.focus(); });
+$('pick').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) type(b.dataset.t); });
 setTimeout(() => { if (document.activeElement !== ta && !demo && !matchMedia('(prefers-reduced-motion:reduce)').matches) type('i wll type on teh keybord '); }, 1200);
 
 $('score').innerHTML = [
