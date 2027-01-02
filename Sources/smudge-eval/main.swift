@@ -36,6 +36,15 @@ if let i = args.firstIndex(of: "--why"), i + 1 < args.count {      // --why word
     print("result:", decoder.correct(args[i + 1], previous: previous) ?? "(left)")
     exit(0)
 }
+if args.contains("--misses") {       // what you put right by hand, against the decoder as it is now
+    let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Smudge/my-misses.tsv")
+    var right = 0, all = 0
+    for (typed, meants) in Misses(file: file).pairs.sorted(by: { $0.key < $1.key }) { for (meant, n) in meants {
+        let now = decoder.correct(typed, previous: nil)?.lowercased() ?? typed; all += 1
+        if now == meant { right += 1 } else { print("\(typed) -> \(now)   meant \(meant)" + (n > 1 ? "   \(n) times" : "")) }
+    } }
+    print("\(right) of \(all) right now"); exit(0)
+}
 if let i = args.firstIndex(of: "--replay"), i + 1 < args.count {    // --pairs, but typed in order, learning on the way (--no-learning to compare)
     let learned = PersonalWords(file: nil), session = TypingSession(decoder: decoder, personal: learned, rules: Rules(text: ""))
     var time = 0.0, out = ""

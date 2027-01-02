@@ -157,11 +157,19 @@ final class KeyTap {
     /// Posting through the proxy places these ahead of the current key and behind everything already typed.
     private func send(_ edit: Edit, _ proxy: CGEventTapProxy) {
         for _ in 0..<edit.delete { press(kVK_Delete, nil, proxy) }
-        for c in edit.insert { press(Self.keyCode[Character(c.lowercased())] ?? 0, String(c), proxy) }
+        // A fast typist is often still on the last letter when space goes down. macOS can take a second press of a key that is down
+        // for the accent menu and drop it, so let go of it first.
+        var held = Set(edit.insert.compactMap { Self.keyCode[Character($0.lowercased())] }.filter { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) })
+        if !held.isEmpty { log.notice("fix needs a key that is still down: \(held.count)") }
+        for c in edit.insert {
+            let code = Self.keyCode[Character(c.lowercased())] ?? 0
+            if held.remove(code) != nil { press(code, String(c), proxy, [false]) }
+            press(code, String(c), proxy)
+        }
     }
 
-    private func press(_ code: Int, _ text: String?, _ proxy: CGEventTapProxy) {
-        for down in [true, false] {
+    private func press(_ code: Int, _ text: String?, _ proxy: CGEventTapProxy, _ steps: [Bool] = [true, false]) {
+        for down in steps {
             guard let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down) else { continue }
             e.flags = text.map { $0 != $0.lowercased() } == true ? .maskShift : []
             if let text { let u = Array(text.utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u) }

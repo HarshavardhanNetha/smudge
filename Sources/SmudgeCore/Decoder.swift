@@ -20,6 +20,8 @@ public struct Tuning {
     public var midSentenceName = 3.0    // ...even more so inside a sentence
     public var shortWordLimit = 7.0     // most an unknown two-letter word may cost to fix
     public var realWordMargin = 6.5     // evidence needed to override a word that exists
+    public var rareFrom = 13.0          // ...less for one this rare or rarer: "kep" exists, but hardly anyone means it
+    public var rareEase = 1.5
     public var budgetBase = 1.6         // most slip a word may contain, plus this much per key
     public var budgetPerKey = 1.1
     public var teluguWord = 0.0         // a word on the Telugu list, in a Telugu line
@@ -33,7 +35,7 @@ public struct Tuning {
         "language": \.language, "omission": \.omission, "path": \.omissionOnPath, "double": \.omissionDouble,
         "extra": \.extra, "extraN": \.extraNeighbour, "repeat": \.extraRepeat, "swap": \.swap, "first": \.firstLetter,
         "space": \.missedSpace, "unknown": \.unknownWord, "short": \.unknownPerMissing, "long": \.unknownPerExtra,
-        "name": \.nameBonus, "real": \.realWordMargin, "base": \.budgetBase, "per": \.budgetPerKey,
+        "name": \.nameBonus, "real": \.realWordMargin, "rareFrom": \.rareFrom, "rareEase": \.rareEase, "base": \.budgetBase, "per": \.budgetPerKey,
         "teWord": \.teluguWord, "teDaily": \.teluguEveryday, "teSwitch": \.teluguSwitch, "teLooks": \.teluguLooks, "teLooksSwitch": \.teluguLooksSwitch]
 }
 
@@ -80,7 +82,13 @@ public final class Decoder {
     /// Could `typed` be a slip for `meant`, rather than a change of mind? Real words and Telugu never count as slips.
     func isSlip(_ typed: String, for meant: String) -> Bool {
         let (a, b) = (typed.lowercased(), meant.lowercased())
-        guard a != b, a.count > 1, b.count > 1, !isKnown(a), telugu?.cost(a) == nil, let cost = channelCost(typed: a, intended: b) else { return false }
+        return !isKnown(a) && isClose(a, to: b)
+    }
+
+    /// Close enough in letters that one may be the other, mistyped. Telugu spellings are never mistakes.
+    func isClose(_ typed: String, to meant: String) -> Bool {
+        let (a, b) = (typed.lowercased(), meant.lowercased())
+        guard a != b, a.count > 1, b.count > 1, telugu?.cost(a) == nil, let cost = channelCost(typed: a, intended: b) else { return false }
         return cost <= tuning.budgetBase + tuning.budgetPerKey * Double(a.count)
     }
 
@@ -114,14 +122,18 @@ public final class Decoder {
         var keep: Double
         if let id = lexicon.id(word) {
             guard word.utf8.count > 2, !(inTelugu && telugu?.cost(word) != nil) else { return nil }
-            keep = tuning.language * lexicon.cost(id, after: before) - tuning.realWordMargin
+            // A capital makes it a name, and a word from code is rare only in books.
+            let rare = shape == .lower && !lexicon.isTech(id) ? max(0, lexicon.cost(id, after: before) - tuning.rareFrom) : 0
+            keep = tuning.language * lexicon.cost(id, after: before) - max(0, tuning.realWordMargin - tuning.rareEase * rare)
         } else {
             keep = tuning.unknownWord - tuning.unknownPerMissing * Double(max(0, 5 - word.utf8.count))
                 + tuning.unknownPerExtra * Double(max(0, word.utf8.count - 9))
                 - (shape == .capitalised ? tuning.nameBonus + (previous == nil ? 0 : tuning.midSentenceName) : 0)
             if let telugu {
                 if word.utf8.count > 2 || inTelugu { keep = min(keep, tuning.language * telugu.looks(word) + (inTelugu ? tuning.teluguLooks : tuning.teluguLooksSwitch)) }
-                if let cost = telugu.cost(word) {
+                // "kee" in English is far more often "keep" than "ki".
+                let short = word.utf8.count == 3 && Telugu.fold(word).utf8.count < 3 && !inTelugu && previous != nil
+                if let cost = telugu.cost(word), !short {
                     if cost < tuning.teluguEveryday { return nil }
                     keep = min(keep, tuning.language * cost + (inTelugu ? tuning.teluguWord : tuning.teluguSwitch))
                 }

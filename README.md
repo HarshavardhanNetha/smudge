@@ -62,6 +62,7 @@ To fix a word, Smudge has to see the keys you press. So, plainly:
 - What you type is held in memory for the current line only, and never written down.
 - It saves the words and fixes it learned from you, and how often you use each word, in `~/Library/Application Support/Smudge/`.
   Single words with a number, after three uses. Never sentences, word order or times. Delete `my-counts.tsv` to start over.
+- It also saves its own misses in `my-misses.tsv`: the slip, the word you meant, and how often (`kep`, `keep`, `2`). Delete it any time.
 - Its log holds timings and counts, never words.
 - macOS hides password fields from it.
 
@@ -105,6 +106,7 @@ Each word is read as noisy finger positions and compared with about 84,000 words
 - how far each key is from the one that was probably meant
 - swapped, doubled, missed and stray letters, and missed spaces
 - how common the word is, and how well it follows the previous word
+- a very rare word gives way to a common one right beside it: `kep` becomes `keep`
 - about 850 words from code, such as `smtp`, `django` and `kwargs`, are left alone, and a slip becomes one only when it is very close
 - the first letter is trusted most
 - shift held too long: `WHy` becomes `Why`, while `PRs` and `IDs` stay
@@ -127,11 +129,11 @@ Both got exactly the same words. Share turned into the right word:
 
 | | Smudge | Apple |
 |---|---|---|
-| Common misspellings, from Wikipedia (1,637) | 81.5% | 79.7% |
-| Very bad spelling, from the Birkbeck list (4,000) | 39.6% | 33.7% |
-| One slip in a word, made by a program (4,000) | 85.6% | 77.0% |
+| Common misspellings, from Wikipedia (1,637) | 81.6% | 79.7% |
+| Very bad spelling, from the Birkbeck list (4,000) | 39.7% | 33.7% |
+| One slip in a word, made by a program (4,000) | 86.2% | 77.0% |
 | Two slips in a word, made by a program (4,000) | 81.6% | 62.4% |
-| Good words wrongly changed, lower is better (10,000) | 0.3% | 0.4% |
+| Good words wrongly changed, lower is better (10,000) | 0.4% | 0.4% |
 
 So: about even on common misspellings and on leaving good words alone, and ahead when typing gets messy. Two cautions. The program
 that makes the slips copies fast typing, not yours. And Apple's answers come from its spell checker (`NSSpellChecker`), which may
@@ -149,6 +151,12 @@ swift run -c release smudge-eval <data dir> --telugu bundled --apple    # the ta
 [Roger Mitton's corpora](https://www.dcs.bbk.ac.uk/~ROGER/corpora.html)) and `big.txt` from [norvig.com](https://norvig.com).
 `scripts/build-lexicon.py`, `scripts/build-tech.py` and `scripts/build-telugu.py` rebuild the bundled word data;
 add `--telugu bundled` to score with Telugu on.
+
+Smudge keeps a list of the slips you put right by hand. See which ones it would get right now:
+
+```bash
+swift run -c release smudge-eval . --misses
+```
 
 ## Contributing
 

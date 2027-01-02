@@ -62,4 +62,32 @@ final class LearningTests: XCTestCase {
         XCTAssertLessThan(c.counts["project"]!, 8)
         XCTAssertEqual(WordCounts(file: file).counts, ["project": 8])
     }
+    func testWhatYouPutRightByHandIsKeptAndTestedLater() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        func typed(_ keys: String) -> [String] {
+            var rules: [String] = []
+            let d = Decoder(lexicon: try! Lexicon.bundled())
+            session = TypingSession(decoder: d, personal: personal, counts: counts, misses: Misses(file: file), rules: Rules(text: ""))
+            session.onLearnedFix = { rules.append("\($0)=\($1)") }
+            _ = type(keys); Misses.finishWriting(); return rules
+        }
+        XCTAssertEqual(typed("the alled ⌫⌫⌫⌫owed it\n"), [])
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "alled\tallowed\t1\n")
+        XCTAssertEqual(typed("the alled ⌫⌫⌫⌫owed it\n"), ["alled=allowed"], "counts across restarts")
+    }
+    func testGoingBackAFewWordsIsNoticedToo() {
+        let misses = Misses(file: nil)
+        session = TypingSession(decoder: Decoder(lexicon: try! Lexicon.bundled()), personal: personal, counts: counts, misses: misses, rules: Rules(text: ""))
+        _ = type("send it form him ⌫⌫⌫⌫⌫⌫⌫⌫rom him \n")
+        XCTAssertEqual(misses.pairs, ["form": ["from": 1]])
+    }
+    func testAWordTakenBackIsListedAsMeaningItself() {
+        let misses = Misses(file: nil)
+        session = TypingSession(decoder: Decoder(lexicon: try! Lexicon.bundled()), personal: personal, counts: counts, misses: misses, rules: Rules(text: ""))
+        _ = type("teh "); _ = session.takeBack()
+        XCTAssertEqual(misses.pairs, ["teh": ["teh": 1]])
+        _ = type("\nhello ⌫⌫⌫⌫⌫⌫goodbye \n")
+        XCTAssertEqual(misses.pairs.count, 1, "a change of mind is not a miss")
+    }
 }

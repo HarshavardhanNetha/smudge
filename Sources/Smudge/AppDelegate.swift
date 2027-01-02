@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var profileFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-typing.tsv") }
     private var countsFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-counts.tsv") }
     private var counts: WordCounts!
+    private var missesFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-misses.tsv") }
     private var rulesFile: URL { wordsFile.deletingLastPathComponent().appendingPathComponent("my-rules.txt") }
     private var testing: Bool { CommandLine.arguments.contains("--self-test") }
     private var heldBack: String?
@@ -30,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             decoder.telugu = try Telugu.bundled()
             if !testing, let mine = try? Data(contentsOf: profileFile) { decoder.personalise(mine) }
             counts = WordCounts(file: testing ? nil : countsFile)
-            session = TypingSession(decoder: decoder, personal: personal, counts: counts)
+            session = TypingSession(decoder: decoder, personal: personal, counts: counts, misses: Misses(file: testing ? nil : missesFile))
             if testing { session.rules = Rules(text: "") } else {
                 loadRules()
                 let file = rulesFile
@@ -64,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         waitForPermission()
     }
 
-    func applicationWillTerminate(_ note: Notification) { tap?.sync { counts.save(now: true) } }
+    func applicationWillTerminate(_ note: Notification) { tap?.sync { counts.save(now: true) }; Misses.finishWriting() }
 
     private static func addRule(_ line: String, to file: URL) {
         guard var text = try? String(contentsOf: file, encoding: .utf8) else { return }

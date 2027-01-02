@@ -93,7 +93,7 @@ footer .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-
   <p>No training, no settings page. It picks things up from what you already do.</p>
   <div class="rows">
     <div class="row"><div><kbd>⌘</kbd><kbd>Z</kbd></div><div><h3>Don't like a fix? Undo it.</h3><p>Press ⌘Z right after, and what you typed comes back and stays. Do that twice, and Smudge never touches that word again. Backspace is just backspace.</p></div></div>
-    <div class="row"><div class="say"><del>alled</del> → <ins>allowed</ins></div><div><h3>Fixed the same slip yourself, twice?</h3><p>The third time, Smudge does it for you.</p></div></div>
+    <div class="row"><div class="say"><del>alled</del> → <ins>allowed</ins></div><div><h3>Fixed the same slip yourself, twice?</h3><p>The third time, Smudge does it for you. It keeps a list of what it missed, so it can get better at exactly those.</p></div></div>
     <div class="row"><div class="say">turntbloke turntbloke <ins>turntbloke</ins></div><div><h3>Use a word it doesn't know</h3><p>A name, a project, some slang. After three times it's one of your words, and your slips get fixed into it too.</p></div></div>
     <div class="row"><div class="say">im → <ins>I'm</ins></div><div><h3>Kept a word by mistake?</h3><p>Fix it by hand once, and Smudge lets it go.</p></div></div>
   </div>
@@ -142,7 +142,7 @@ footer .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-
     <div><h3>Does it send what I type anywhere?</h3><p>No. There is no network code in it. The code is all there, so you can check.</p></div>
     <div><h3>Then why does it need Accessibility?</h3><p>It has to see your keys to fix them. That's the one permission it asks for, and you flip that switch yourself.</p></div>
     <div><h3>What about my passwords?</h3><p>macOS hides password fields from it, and it stays off in password managers.</p></div>
-    <div><h3>What does it save?</h3><p>Your words, your rules, and how often you use each word, in a folder on your Mac. Just the word and a number. No sentences, no order, no times.</p></div>
+    <div><h3>What does it save?</h3><p>Your words, your rules, how often you use each word, and the slips you put right yourself, like “kep, keep”. All in a folder on your Mac. Single words only. No sentences, no order, no times.</p></div>
     <div><h3>Do I have to swipe on something?</h3><p>No. Type normally. Only the thinking is borrowed from the swipe.</p></div>
     <div><h3>Will it slow my typing down?</h3><p>You shouldn't notice it. A key usually waits about half a millisecond. In my tests the slowest took under 30.</p></div>
     <div><h3>Where does it work?</h3><p>Most apps. I use it every day in Claude Code in iTerm. WhatsApp, Slack and Google Docs haven't had much testing yet.</p></div>
@@ -214,6 +214,7 @@ const finish = () => {                                   // a space or return wa
   const m = chunk.match(/^([("“]*)(.*?)([.,!?;:)"”/]*)$/); if (!m || !m[2]) return;
   let [, a, word, z] = m; const before = body.slice(0, start).toLowerCase().match(/[a-z']+/g) || [];
   if (kept.has(word.toLowerCase()) || /["“]/.test(a) && /["”]/.test(z)) return;
+  if (word === 'i' && /^(npm|pnpm|bun)$/.test(body.slice(0, start).trim().split(/\s+/).pop())) return;
   const r = Engine.read(word, before); let fixed = r.fixed || Engine.say(word);
   if (DAYS.includes(fixed)) fixed = fixed[0].toUpperCase() + fixed.slice(1);
   if (z === '/' && end === '\n' && before.length) z = '?';
@@ -249,8 +250,8 @@ $('pick').addEventListener('click', e => { const b = e.target.closest('[data-t]'
 setTimeout(() => { if (document.activeElement !== ta && !demo && !matchMedia('(prefers-reduced-motion:reduce)').matches) type('i wll type on teh keybord '); }, 1200);
 
 $('score').innerHTML = [
-  ['Common misspellings', '1,637 real ones, from Wikipedia', 81.5, 79.7, 100], ['One slip in a word', '4,000, made by a program', 85.6, 77, 100],
-  ['Two slips in a word', '4,000, made by a program', 81.6, 62.4, 100], ['Good words spoiled', 'out of 10,000. Lower is better', .3, .4, 20],
+  ['Common misspellings', '1,637 real ones, from Wikipedia', 81.6, 79.7, 100], ['One slip in a word', '4,000, made by a program', 86.2, 77, 100],
+  ['Two slips in a word', '4,000, made by a program', 81.6, 62.4, 100], ['Good words spoiled', 'out of 10,000. Lower is better', .4, .4, 20],
   ['Telugu words spoiled', 'out of 1,538 from chats. Lower is better', .6, 17.2, 20]
 ].map(([t, s, a, b, m]) => `<div class="r"><div><b>${t}</b><small>${s}</small></div><div>${[['Smudge', a, 'me'], ['Apple', b, '']].map(([k, v, c]) => `<div class="v ${c}"><span>${k}</span><u style="width:${v / m * 100}%"></u><span>${v}%</span></div>`).join('')}</div></div>`).join('');
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('prompt').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('prompt')); $('copy').textContent = 'Selected. Press ⌘C'; } });

@@ -20,6 +20,7 @@ public final class TypingSession {
     private let decoder: Decoder
     private let personal: PersonalWords
     private let counts: WordCounts
+    private let misses: Misses
     public var rules: Rules
     private var line: [Character] = []
     private var times: [Double] = []
@@ -28,15 +29,14 @@ public final class TypingSession {
     /// Called when a slip you have now put right by hand twice becomes a rule.
     public var onLearnedFix: (_ typed: String, _ meant: String) -> Void = { _, _ in }
     private var insisted: Set<String> = []       // taken back once; the second time is for good
-    /// The word just finished, as it was typed, and how far back you have deleted since.
-    private var last: (start: Int, word: String, deletedTo: Int)?
-    private var handFixes: [String: Int] = [:]   // in memory only, until the second time
+    /// The last few words on the line, as they were typed, and how far back you have deleted since each.
+    private var recent: [(start: Int, word: String, deletedTo: Int)] = []
     /// The word before the cursor as it now stands. It counts only once you have moved on to the next one, so a slip you are
     /// about to put right, or a fix you are about to take back, teaches nothing.
     private var settling: (start: Int, word: String, unknown: Bool)?
 
-    public init(decoder: Decoder, personal: PersonalWords, counts: WordCounts = WordCounts(file: nil), rules: Rules = .standard) {
-        self.decoder = decoder; self.personal = personal; self.counts = counts; self.rules = rules
+    public init(decoder: Decoder, personal: PersonalWords, counts: WordCounts = WordCounts(file: nil), misses: Misses = Misses(file: nil), rules: Rules = .standard) {
+        self.decoder = decoder; self.personal = personal; self.counts = counts; self.misses = misses; self.rules = rules
         for (w, n) in counts.counts { decoder.used(w, times: n) }
         adoptWords()
     }
@@ -48,13 +48,13 @@ public final class TypingSession {
         undo = nil
         line.append(c); times.append(time)
         if line.count > 600 {            // far more than the previous word is ever needed
-            line.removeFirst(300); times.removeFirst(300); startIsClean = false; last = nil; settling = nil
+            line.removeFirst(300); times.removeFirst(300); startIsClean = false; recent = []; settling = nil
         }
     }
 
     /// The cursor moved, or the field changed. `startIsClean` means nothing touches the cursor on the left.
     public func reset(startIsClean: Bool) {
-        line.removeAll(); times.removeAll(); undo = nil; last = nil; settling = nil
+        line.removeAll(); times.removeAll(); undo = nil; recent = []; settling = nil
         self.startIsClean = startIsClean
     }
 
@@ -74,12 +74,13 @@ public final class TypingSession {
         undo = nil; settling = nil
         line.removeLast(u.shown.count); times.removeLast(u.shown.count)
         append(u.typed)
-        last = last.map { ($0.start, $0.word, line.count) }
+        if let i = recent.indices.last { recent[i].deletedTo = line.count }
+        misses.add(u.word.lowercased(), meant: u.word.lowercased())
         if !insisted.insert(u.word.lowercased()).inserted { personal.learn(u.word) }
         return Self.edit(from: u.shown, to: u.typed)
     }
 
-    private func deleted() { if let l = last { last!.deletedTo = min(l.deletedTo, line.count) } }
+    private func deleted() { for i in recent.indices { recent[i].deletedTo = min(recent[i].deletedTo, line.count) } }
 
     public func deleteWord() {
         undo = nil
@@ -97,7 +98,6 @@ public final class TypingSession {
         let chunk = line[start...]
         var fix: Edit?
         let word = keep ? nil : plainWord(chunk)
-        if learns, let word { noticeHandFix(word, start: start) }
         if !keep, !chunk.isEmpty, let (word, fixed, shown) = correction(chunk, start: start, endsLine: space.isNewline) {
             let typed = String(chunk)
             let edit = Self.edit(from: typed, to: shown)
@@ -109,7 +109,10 @@ public final class TypingSession {
         }
         append(String(space))
         if !chunk.isEmpty {
-            last = word.map { (start, $0, line.count) }
+            if learns, let word { noticeHandFix(word, now: fix == nil ? word : lastFix!.fixed, start: start) }
+            recent.removeAll { $0.start >= start }
+            if let word { recent.append((start, word, line.count)) }
+            if recent.count > 12 { recent.removeFirst() }
             if let s = settling, s.start < start { settle(s) }
             // A fix is Smudge's guess, not your word: counting it would make the same guess likelier next time.
             settling = learns && fix == nil ? word.map { (start, $0, $0.count > 2 && !$0.contains("'") && !decoder.isKnown($0)) } : nil
@@ -135,19 +138,19 @@ public final class TypingSession {
         return !core.isEmpty && core.allSatisfy { $0.isASCII && $0.isLetter || $0 == "'" } ? String(core) : nil
     }
 
-    /// The word just finished was deleted, at least in part, and typed again.
-    private func noticeHandFix(_ word: String, start: Int) {
-        guard let was = last, was.start == start, was.deletedTo < start + was.word.count else { return }
-        if decoder.isSlip(was.word, for: word) || personal.contains(was.word) && was.word.lowercased() != word.lowercased() {
-            personal.forget(was.word); counts.remove(was.word.lowercased()); adoptWords()
-            guard was.word == was.word.lowercased(), decoder.isSlip(was.word, for: word) else { return }
-            let pair = was.word + "=" + word
-            handFixes[pair, default: 0] += 1
-            guard handFixes[pair]! >= 2 else { return }
-            handFixes[pair] = nil
-            rules.add(was.word, word)
-            onLearnedFix(was.word, word)
-        }
+    /// A word on this line was deleted, at least in part, and typed again. `now` is how it ended up.
+    private func noticeHandFix(_ word: String, now: String, start: Int) {
+        guard let was = recent.last(where: { $0.start == start }), was.deletedTo < start + was.word.count else { return }
+        let (slip, meant) = (was.word.lowercased(), now.lowercased())
+        guard slip != word.lowercased(), slip != meant, !meant.contains(" ") else { return }
+        let close = decoder.isClose(slip, to: meant)
+        if close || personal.contains(slip) { personal.forget(slip); counts.remove(slip); adoptWords() }
+        guard close else { return }
+        let times = misses.add(slip, meant: meant)
+        // A real word may have been meant another time, so only a slip that is no word becomes a rule.
+        guard times == 2, was.word == slip, decoder.isSlip(slip, for: meant) else { return }
+        rules.add(slip, now)
+        onLearnedFix(slip, now)
     }
 
     // MARK: -
@@ -172,6 +175,8 @@ public final class TypingSession {
         }
         guard !personal.contains(word), !(word.hasSuffix("'s") && personal.contains(String(word.dropLast(2)))) else { return nil }
 
+        if word == "i", let before = line[..<start].split(whereSeparator: \.isWhitespace).last, Self.installers.contains(String(before)) { return nil }
+
         let gaps = core.indices.map { $0 > core.startIndex ? times[$0] - times[$0 - 1] : 1 }
         let decoded = rules.apply(word) == nil ? decoder.correct(word, previous: previousWord(before: start), gaps: gaps, inTelugu: decoder.isTelugu(recentWords(before: start))) : nil
         let unknown = word.allSatisfy { $0.isASCII && $0.isLetter } && !decoder.isKnown(word)
@@ -185,6 +190,9 @@ public final class TypingSession {
         }
         return (word, fixed, String(head) + fixed + String(chunk[core.endIndex...]))
     }
+
+    /// After these, "i" is short for install: "npm i".
+    private static let installers: Set<String> = ["npm", "pnpm", "bun"]
 
     private static let folders: Set<String> = ["src", "lib", "libs", "docs", "doc", "apps", "app", "dist", "build", "bin", "etc", "tmp",
         "var", "usr", "test", "tests", "scripts", "assets", "public", "packages", "components", "pages", "utils", "config", "api"]

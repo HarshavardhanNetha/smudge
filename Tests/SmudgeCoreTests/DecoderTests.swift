@@ -23,6 +23,11 @@ final class DecoderTests: XCTestCase {
     func testBrushedExtraKeyIsDropped() {
         XCTAssertEqual(fix("keyboiard"), "keyboard")
     }
+    func testAVeryRareWordGivesWayToACommonOneBesideIt() {
+        for (typed, want) in [("kep", "keep"), ("thees", "these"), ("kee", "keep"), ("thouands", "thousands")] { XCTAssertEqual(fix(typed, after: "i"), want) }
+        for w in ["quay", "jeep", "goin"] { XCTAssertNil(sharedDecoder.correct(w, previous: "the"), w) }
+        XCTAssertNil(sharedDecoder.correct("Kep", previous: "ask"))
+    }
     func testLongWordsHaveRoomForMoreSlips() {
         XCTAssertEqual(fix("discritbution"), "distribution")
         XCTAssertEqual(fix("orientatation"), "orientation")

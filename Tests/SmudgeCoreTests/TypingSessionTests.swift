@@ -127,6 +127,12 @@ final class TypingSessionTests: XCTestCase {
         XCTAssertEqual(Field(rules: .standard).type("i think i am free on monday, i'm sure ").text,
                        "I think I am free on Monday, I'm sure ")
     }
+    func testIAfterAPackageManagerIsInstall() {
+        for tool in ["npm", "pnpm", "bun"] { XCTAssertEqual(Field(rules: .standard).type("\(tool) i\n").text, "\(tool) i\n") }
+        XCTAssertEqual(Field(rules: .standard).type("run npm i express ").text, "run npm i express ")
+        XCTAssertEqual(Field(rules: .standard).type("i use npm, i like it ").text, "I use npm, I like it ")
+        XCTAssertEqual(Field(rules: .standard).type("npm i'm ").text, "npm I'm ")
+    }
     func testRulesApplyToAFixedWordToo() {
         XCTAssertEqual(Field(rules: .standard).type("see you on wednesdya ").text, "see you on Wednesday ")
     }

@@ -8,6 +8,7 @@ public struct Lexicon {
     private var pairs: [UInt64: Float] = [:]
     private var general: [Float] = []                // cost before anyone's own use is mixed in
     private var uses: [Int32: Double] = [:], allUses = 0.0
+    private var techFrom = Int.max                  // words from code are added last
     private var yours: Set<String> = []              // words that are only here because you use them
 
     /// Trie, stored flat: node 0 is the root.
@@ -24,6 +25,7 @@ public struct Lexicon {
         // "typerror" is "typeerror", but "mockups" is not "mockito".
         let tech = String(decoding: try resource("tech", "txt"), as: UTF8.self).split(separator: "\n").map(String.init)
         for word in tech { lexicon.add(word, cost: 18) }
+        lexicon.techFrom = lexicon.words.count - tech.count
         for word in tech where word.count > 3 && !word.hasSuffix("s") { lexicon.add(word + "s", cost: 19) }
         return lexicon
     }
@@ -143,6 +145,8 @@ public struct Lexicon {
     }
 
     var adopted: Set<String> { yours }
+
+    func isTech(_ id: Int32) -> Bool { Int(id) >= techFrom }
 
     func id(_ word: String) -> Int32? { ids[word] }
 

@@ -73,7 +73,7 @@ const Engine = (() => {
       best.sort((a, b) => a[1] + a[2] - b[1] - b[2]); best.length = Math.min(best.length, 3);
     }
     const own = words.get(w), inTelugu = isTelugu(before);
-    let keep = own !== undefined ? own / 2 - 6.5 : 14.6 - 1.1 * Math.max(0, 5 - n) + .8 * Math.max(0, n - 9) - (capital ? 5.9 + (before.length ? 3 : 0) : 0);
+    let keep = own !== undefined ? own / 2 - Math.max(0, 6.5 - (capital || own === 18 ? 0 : 1.5 * Math.max(0, own - 13))) : 14.6 - 1.1 * Math.max(0, 5 - n) + .8 * Math.max(0, n - 9) - (capital ? 5.9 + (before.length ? 3 : 0) : 0);
     const te = telugu.get(fold(w));
     // "misattribution" is a real word with a beginning put in front
     if (own === undefined && BEGIN.some(([b, least]) => w.startsWith(b) && n - b.length >= least && words.get(w.slice(b.length)) < 14)) return { fixed: null, best: [] };
