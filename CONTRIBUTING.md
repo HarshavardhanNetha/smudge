@@ -22,7 +22,8 @@ every idea gets held against that line. Smudge stays good by staying small.
 ### Anti-rules: what we say no to, even when it's done well
 
 - Grammar, tone, style, or rewriting a sentence
-- Picking between two real words, unless the evidence is very strong ("form" and "from")
+- Picking between two real words, unless the words around them settle it ("send it form the"). Never grammar ("skill", "skills") or
+  spelling ("favor", "favour")
 - Suggesting the next word, or finishing one you haven't typed
 - Translating, or pushing one "right" spelling on a language that has many
 - Accounts, sync, or a model in the cloud

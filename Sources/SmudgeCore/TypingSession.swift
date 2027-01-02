@@ -34,6 +34,8 @@ public final class TypingSession {
     /// The word before the cursor as it now stands. It counts only once you have moved on to the next one, so a slip you are
     /// about to put right, or a fix you are about to take back, teaches nothing.
     private var settling: (start: Int, word: String, unknown: Bool)?
+    /// The word just finished, if the next one may still change how it is read: what was typed, what is shown, and the word before.
+    private var open: (start: Int, typed: String, shown: String, before: String?)?
 
     public init(decoder: Decoder, personal: PersonalWords, counts: WordCounts = WordCounts(file: nil), misses: Misses = Misses(file: nil), rules: Rules = .standard) {
         self.decoder = decoder; self.personal = personal; self.counts = counts; self.misses = misses; self.rules = rules
@@ -48,13 +50,13 @@ public final class TypingSession {
         undo = nil
         line.append(c); times.append(time)
         if line.count > 600 {            // far more than the previous word is ever needed
-            line.removeFirst(300); times.removeFirst(300); startIsClean = false; recent = []; settling = nil
+            line.removeFirst(300); times.removeFirst(300); startIsClean = false; recent = []; settling = nil; open = nil
         }
     }
 
     /// The cursor moved, or the field changed. `startIsClean` means nothing touches the cursor on the left.
     public func reset(startIsClean: Bool) {
-        line.removeAll(); times.removeAll(); undo = nil; recent = []; settling = nil
+        line.removeAll(); times.removeAll(); undo = nil; recent = []; settling = nil; open = nil
         self.startIsClean = startIsClean
     }
 
@@ -71,7 +73,7 @@ public final class TypingSession {
     /// Call for command-Z right after a fix. Puts back what was typed and leaves it. The second time, the word is kept for good.
     public func takeBack() -> Edit? {
         guard let u = undo else { return nil }
-        undo = nil; settling = nil
+        undo = nil; settling = nil; open = nil
         line.removeLast(u.shown.count); times.removeLast(u.shown.count)
         append(u.typed)
         if let i = recent.indices.last { recent[i].deletedTo = line.count }
@@ -80,7 +82,10 @@ public final class TypingSession {
         return Self.edit(from: u.shown, to: u.typed)
     }
 
-    private func deleted() { for i in recent.indices { recent[i].deletedTo = min(recent[i].deletedTo, line.count) } }
+    private func deleted() {
+        if let o = open, line.count <= o.start + o.shown.count { open = nil }
+        for i in recent.indices { recent[i].deletedTo = min(recent[i].deletedTo, line.count) }
+    }
 
     public func deleteWord() {
         undo = nil
@@ -94,7 +99,7 @@ public final class TypingSession {
     /// `keep` leaves the word exactly as typed. `learns` is false where Smudge has no business remembering words, such as a shell.
     public func boundary(_ space: Character, keep: Bool = false, learns: Bool = true) -> Edit? {
         undo = nil; note = nil
-        let start = (line.lastIndex(where: \.isWhitespace) ?? -1) + 1
+        var start = (line.lastIndex(where: \.isWhitespace) ?? -1) + 1
         let chunk = line[start...]
         var fix: Edit?
         let word = keep ? nil : plainWord(chunk)
@@ -107,19 +112,57 @@ public final class TypingSession {
             lastFix = (word, fixed)
             undo = (typed + String(space), shown + String(space), word)
         }
+        let back = keep || chunk.isEmpty ? nil : lookBack(from: start, typed: String(chunk), fix: fix)
+        if let back { fix = back.edit; start = back.start }
         append(String(space))
         if !chunk.isEmpty {
             if learns, let word { noticeHandFix(word, now: fix == nil ? word : lastFix!.fixed, start: start) }
             recent.removeAll { $0.start >= start }
             if let word { recent.append((start, word, line.count)) }
             if recent.count > 12 { recent.removeFirst() }
+            if back != nil { settling = nil }         // the look back was Smudge's guess too
             if let s = settling, s.start < start { settle(s) }
+            open = keep || !learns ? nil : openWord(chunk, start: start)
             // A fix is Smudge's guess, not your word: counting it would make the same guess likelier next time.
             settling = learns && fix == nil ? word.map { (start, $0, $0.count > 2 && !$0.contains("'") && !decoder.isKnown($0)) } : nil
         }
         if space.isNewline, let s = settling { settle(s) }
         if space.isNewline { reset(startIsClean: true) }
         return fix
+    }
+
+    var lineForTests: String { String(line) }
+
+    // MARK: - Looking back once the next word is known
+
+    /// The finished word, when it stands alone with no punctuation after it and nothing says it must stay.
+    private func openWord(_ chunk: ArraySlice<Character>, start: Int) -> (start: Int, typed: String, shown: String, before: String?)? {
+        let typed = String(chunk), shown = String(line[start...].dropLast())
+        guard typed.allSatisfy({ $0.isASCII && $0.isLetter || $0 == "'" }), !shown.contains(" "), !personal.contains(typed), rules.apply(typed) == nil,
+              start > 0 || startIsClean, !isCommandLine else { return nil }
+        return (start, typed, shown, previousWord(before: start))
+    }
+
+    private var isCommandLine: Bool {
+        startIsClean && line.first(where: { !$0.isWhitespace }).map(commandPrefixes.contains) == true
+    }
+
+    /// "send it form" and then "the": now it was "from". Changes the word before and joins that to this word's own fix, if it has one.
+    private func lookBack(from start: Int, typed: String, fix: Edit?) -> (edit: Edit, start: Int)? {
+        guard let o = open, start == o.start + o.shown.count + 1, String(line[o.start..<(start - 1)]) == o.shown else { return nil }
+        let now = String(line[start...]), next = now.prefix { $0.isASCII && $0.isLetter || $0 == "'" }
+        guard !next.isEmpty, let better = decoder.reconsider(o.typed, shown: o.shown, previous: o.before, next: String(next),
+                                                inTelugu: decoder.isTelugu(recentWords(before: o.start))), better != o.shown else { return nil }
+        let was = o.shown + " " + typed, new = better + " " + now
+        line.removeSubrange(o.start...); times.removeSubrange(o.start...)
+        append(new)
+        let edit = Self.edit(from: was, to: new)
+        note = "looked back: delete \(edit.delete), add \(edit.insert.count)"
+        lastFix = (o.shown, better)
+        undo = (was + " ", new + " ", o.typed)
+        recent.removeAll { $0.start >= o.start }
+        recent.append((o.start, o.typed, line.count))
+        return (edit, o.start + better.count + 1)
     }
 
     // MARK: - Learning from what you do
@@ -160,7 +203,7 @@ public final class TypingSession {
     private static let closing: Set<Character> = [".", ",", "!", "?", ";", ":", ")", "]", "\"", "'", "”", "’", "…"]
 
     private func correction(_ chunk: ArraySlice<Character>, start: Int, endsLine: Bool) -> (word: String, fixed: String, shown: String)? {
-        if startIsClean, let first = line.first(where: { !$0.isWhitespace }), commandPrefixes.contains(first) { return nil }
+        if isCommandLine { return nil }
         if let mark = questionMark(chunk, start: start, endsLine: endsLine) { return mark }
         let head = chunk.prefix(while: Self.opening.contains)
         var core = chunk.dropFirst(head.count)

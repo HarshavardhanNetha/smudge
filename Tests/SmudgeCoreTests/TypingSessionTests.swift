@@ -6,8 +6,8 @@ final class Field {
     let session: TypingSession
     var text = ""
     var clock = 0.0
-    init(personal: PersonalWords = PersonalWords(file: nil), rules: Rules = Rules(text: ""), before: String = "") {
-        session = TypingSession(decoder: sharedDecoder, personal: personal, rules: rules)
+    init(personal: PersonalWords = PersonalWords(file: nil), rules: Rules = Rules(text: ""), before: String = "", decoder: Decoder = sharedDecoder) {
+        session = TypingSession(decoder: decoder, personal: personal, rules: rules)
         text = before
     }
     func apply(_ e: Edit) { text.removeLast(e.delete); text += e.insert }

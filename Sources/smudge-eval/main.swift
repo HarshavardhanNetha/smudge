@@ -73,6 +73,19 @@ if let i = args.firstIndex(of: "--pairs"), i + 1 < args.count {    // lines of: 
     print(out.joined(separator: "\n")); exit(0)
 }
 struct Case { let typed: String, meant: String, previous: String? }
+if let i = args.firstIndex(of: "--look-back") {       // does the next word help? --look-back <file of: before, typed, meant, next>
+    let rows = String(decoding: try Data(contentsOf: URL(fileURLWithPath: args[i + 1])), as: UTF8.self).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+    var n = [0, 0, 0], first = [0, 0, 0], second = [0, 0, 0], moved: [String] = [], slowest = 0.0, total = 0.0
+    for r in rows { let (b, t, m, x) = (r[0].isEmpty ? nil : r[0], r[1], r[2], r[3]), kind = t.lowercased() == m ? 0 : decoder.isKnown(t) ? 1 : 2
+        let a = decoder.correct(t, previous: b) ?? t, began = Date(), c = decoder.reconsider(t, shown: a, previous: b, next: x) ?? a
+        let took = Date().timeIntervalSince(began) * 1000; slowest = max(slowest, took); total += took
+        n[kind] += 1; if a.lowercased() == m { first[kind] += 1 }; if c.lowercased() == m { second[kind] += 1 }
+        if a != c { moved.append("\(b ?? "-") \(t):\(a)>\(c) \(x)" + (c.lowercased() == m ? "" : a.lowercased() == m ? " BAD" : " (\(m))")) } }
+    for (k, name) in ["good words", "slips that are words", "other slips"].enumerated() { print("\(name): \(n[k])  right before \(first[k])  after \(second[k])") }
+    print(String(format: "ms a word %.2f, slowest %.1f", total / Double(rows.count), slowest))
+    if show { print(moved.prefix(70).joined(separator: " | ")) }
+    exit(0)
+}
 struct SplitMix: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 {
     s &+= 0x9E3779B97F4A7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; return z ^ (z >> 31) } }
 var rng = SplitMix(s: 7)

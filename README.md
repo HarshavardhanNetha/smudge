@@ -17,7 +17,7 @@ It lives in the menu bar and runs entirely on your Mac. [See how it decides, wit
 ## What it isn't
 
 Messy words to right words. That is the whole job. It doesn't check grammar, rewrite sentences, suggest the next word or
-translate, and it leaves a real word alone even when it's the wrong one. [Why, and what we say no to](CONTRIBUTING.md#what-smudge-is).
+translate, and it leaves a real word alone when it fits, even if you meant another. [Why, and what we say no to](CONTRIBUTING.md#what-smudge-is).
 
 ## Set it up with Claude Code
 
@@ -106,6 +106,7 @@ Each word is read as noisy finger positions and compared with about 84,000 words
 - how far each key is from the one that was probably meant
 - swapped, doubled, missed and stray letters, and missed spaces
 - how common the word is, and how well it follows the previous word
+- once you finish the next word, it looks back: `send it form the` becomes `send it from the`. ⌘Z takes that back too
 - a very rare word gives way to a common one right beside it: `kep` becomes `keep`
 - about 850 words from code, such as `smtp`, `django` and `kwargs`, are left alone, and a slip becomes one only when it is very close
 - the first letter is trusted most

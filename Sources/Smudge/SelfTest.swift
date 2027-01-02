@@ -13,6 +13,8 @@ final class SelfTest {
         ("miniaml ⌫⌫⌫⌫mal ", "minimal "),
         ("seggregated ⌫", "segregated"),
         ("see teh ⌘and teh ", "see teh and the "),
+        ("send it form the ", "send it from the "),
+        ("send it form teh ⌘", "send it form teh "),
         ("good mornibg, ", "good morning, ")]
 
     func run() {

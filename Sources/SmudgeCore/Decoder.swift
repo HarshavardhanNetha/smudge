@@ -29,6 +29,8 @@ public struct Tuning {
     public var teluguEveryday = 6.0     // as common as "mee" or "nenu": never touched
     public var teluguLooks = 2.0        // a word that only looks Telugu, in a Telugu line
     public var teluguLooksSwitch = 6.0
+    public var lookBackReal = 0.25      // evidence the next word must bring to change a real word: "form the" to "from the"
+    public var lookBackFix = 0.0        // ...to change what a slip was first read as
     public init() {}
 
     nonisolated(unsafe) public static let named: [String: WritableKeyPath<Tuning, Double>] = [
@@ -36,7 +38,7 @@ public struct Tuning {
         "extra": \.extra, "extraN": \.extraNeighbour, "repeat": \.extraRepeat, "swap": \.swap, "first": \.firstLetter,
         "space": \.missedSpace, "unknown": \.unknownWord, "short": \.unknownPerMissing, "long": \.unknownPerExtra,
         "name": \.nameBonus, "real": \.realWordMargin, "rareFrom": \.rareFrom, "rareEase": \.rareEase, "base": \.budgetBase, "per": \.budgetPerKey,
-        "teWord": \.teluguWord, "teDaily": \.teluguEveryday, "teSwitch": \.teluguSwitch, "teLooks": \.teluguLooks, "teLooksSwitch": \.teluguLooksSwitch]
+        "teWord": \.teluguWord, "backReal": \.lookBackReal, "backFix": \.lookBackFix, "teDaily": \.teluguEveryday, "teSwitch": \.teluguSwitch, "teLooks": \.teluguLooks, "teLooksSwitch": \.teluguLooksSwitch]
 }
 
 /// Reads a typed word as noisy finger positions and finds the word most likely meant.
@@ -209,6 +211,45 @@ public final class Decoder {
         word.split(separator: " ").map { w in
             w == "i" || w.hasPrefix("i'") ? "I" + w.dropFirst() : String(w)
         }.joined(separator: " ")
+    }
+
+    /// Looks again at the word before, now that the next one is known. `typed` is what was hit and `shown` what it was read as.
+    /// Only when those two don't go together and another reading does; nil to leave it.
+    public func reconsider(_ typed: String, shown: String, previous: String?, next: String, inTelugu: Bool = false) -> String? {
+        let word = typed.lowercased(), now = shown.lowercased()
+        guard word.utf8.count > 2, let shape = Shape(typed), let after = lexicon.id(next.lowercased()), !now.contains(" "), !inTelugu,
+              !isBuilt(word) else { return nil }
+        let before = previous.flatMap { lexicon.id($0.lowercased()) }, current = lexicon.id(now)
+        // A word that is only Telugu stays. One that is English too ("form") is read as English here.
+        if let current { if lexicon.isTech(current) { return nil } } else if telugu?.cost(word) != nil { return nil }
+        let asTyped = now == word, together = tuning.language * lexicon.cost(after, after: current)
+        var bound: Double
+        if let current {
+            guard let slip = asTyped ? 0 : channelCost(typed: word, intended: now) else { return nil }
+            bound = slip + tuning.language * lexicon.cost(current, after: before) + together - (asTyped ? tuning.lookBackReal : tuning.lookBackFix)
+        } else {
+            guard shape == .lower else { return nil }
+            bound = tuning.unknownWord + together - tuning.lookBackFix
+        }
+        let least = tuning.language * lexicon.leastCost(of: after)      // the best any word before it could do
+        var found: Int32?
+        search(word.utf8.compactMap(Keyboard.index), gaps: nil, hasContext: before != nil, limit: { bound - least }) { id, slip in
+            guard id != current, self.lexicon.hasPair(id, after), !(asTyped && Self.sameWord(now, self.lexicon.words[Int(id)])) else { return }
+            let score = slip + self.tuning.language * (self.lexicon.cost(id, after: before) + self.lexicon.cost(after, after: id))
+            if score < bound { bound = score; found = id }
+        }
+        guard let found else { return nil }
+        let text = lexicon.words[Int(found)]
+        return shape == .capitalised ? text.prefix(1).uppercased() + text.dropFirst() : Self.present(text)
+    }
+
+    /// "skill" and "skills", or "favor" and "favour": a choice of grammar or spelling, which is not Smudge's to make.
+    private static func sameWord(_ a: String, _ b: String) -> Bool {
+        let (short, long) = a.count < b.count ? (a, b) : (b, a)
+        if long.hasPrefix(short), ["s", "es", "d", "ed", "r", "er", "ing", "ly", "n"].contains(String(long.dropFirst(short.count))) { return true }
+        if a.count == b.count, a.dropLast() == b.dropLast(), Set([a.last!, b.last!]) == ["s", "d"] { return true }      // "issued", "issues"
+        return long.replacingOccurrences(of: "our", with: "or") == short || long.replacingOccurrences(of: "lled", with: "led") == short
+            || a.replacingOccurrences(of: "is", with: "iz") == b || b.replacingOccurrences(of: "is", with: "iz") == a
     }
 
     /// The leading readings of a word and what each cost, for explaining a decision.

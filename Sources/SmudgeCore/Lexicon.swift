@@ -6,6 +6,7 @@ public struct Lexicon {
     private(set) var cost: [Float] = []
     private var ids: [String: Int32] = [:]
     private var pairs: [UInt64: Float] = [:]
+    private var bestInto: [Int32: Float] = [:]       // the lowest pair cost each word has after any other
     private var general: [Float] = []                // cost before anyone's own use is mixed in
     private var uses: [Int32: Double] = [:], allUses = 0.0
     private var techFrom = Int.max                  // words from code are added last
@@ -47,6 +48,7 @@ public struct Lexicon {
         Self.rows(pairData) { f in
             if f.count == 3, let c = Float(f[2]), let a = ids[String(f[0])], let b = ids[String(f[1])] {
                 pairs[Self.key(a, b)] = c
+                bestInto[b] = min(bestInto[b] ?? .infinity, c)
             }
         }
     }
@@ -98,6 +100,7 @@ public struct Lexicon {
             let p = count / (uses + 10), key = Self.key(x, y)
             let known = pairs[key].map { exp(-Double($0)) } ?? 0
             pairs[key] = Float(-log(max(0.6 * known + 0.4 * min(p, 1), 1e-9)))
+            bestInto[y] = min(bestInto[y] ?? .infinity, pairs[key]!)
         }
     }
 
@@ -146,7 +149,14 @@ public struct Lexicon {
 
     var adopted: Set<String> { yours }
 
-    func isTech(_ id: Int32) -> Bool { Int(id) >= techFrom }
+    /// No word before `word` makes it cheaper than this.
+    func leastCost(of word: Int32) -> Double {
+        let alone = Double(cost[Int(word)])
+        return bestInto[word].map { -log(0.7 * exp(-Double($0)) + 0.3 * exp(-alone)) } ?? alone
+    }
+
+    /// Words from code: the tech list, and the ones added by hand in build-lexicon.py, which all share one price.
+    func isTech(_ id: Int32) -> Bool { Int(id) >= techFrom || abs(general[Int(id)] - 12.47) < 0.015 }
 
     func id(_ word: String) -> Int32? { ids[word] }
 
