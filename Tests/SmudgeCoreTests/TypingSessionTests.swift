@@ -42,26 +42,50 @@ final class TypingSessionTests: XCTestCase {
         XCTAssertEqual(Field().type("good mornibg\n").text, "good morning\n")
     }
     func testBackspaceRightAfterAFixBringsBackWhatWasTyped() {
-        XCTAssertEqual(Field().type("see teh ⌫").text, "see teh ")
+        XCTAssertEqual(Field().type("see teh ⌫").text, "see teh")
+        XCTAssertEqual(Field().type("how peopl ⌫").text, "how peopl")
     }
-    func testUndoAndCarryOnKeepsTheWordForGood() {
-        XCTAssertEqual(Field().type("teh ⌫and teh ").text, "teh and teh ")
+    func testBackspaceThenSpaceKeepsTheWordThisOnce() {
         let personal = PersonalWords(file: nil)
-        Field(personal: personal).type("say teh ⌫\n")
+        XCTAssertEqual(Field(personal: personal).type("teh ⌫ and teh ").text, "teh and the ")
+        XCTAssertFalse(personal.contains("teh"))
+    }
+    func testTheSecondTimeKeepsItForGood() {
+        let personal = PersonalWords(file: nil)
+        XCTAssertEqual(Field(personal: personal).type("teh ⌫ teh ⌫ teh ").text, "teh teh teh ")
         XCTAssertTrue(personal.contains("teh"))
+    }
+    /// You saw your own slip, and delete back to it without noticing that it was already fixed.
+    func testDeletingBackToASlipLeavesWhatYouWouldHaveWithoutSmudge() {
+        for (slip, back, rest) in [("miniaml", 4, "mal"), ("minmal", 4, "imal"), ("teh", 3, "he"), ("becausr", 2, "e"), ("peopl", 1, "e")] {
+            for n in 1...slip.count + 1 {
+                let f = Field().type("see " + slip + " " + String(repeating: "⌫", count: n))
+                XCTAssertEqual(f.text, "see " + slip.prefix(slip.count + 1 - n), "\(slip), \(n) back")
+            }
+            let personal = PersonalWords(file: nil), f = Field(personal: personal)
+            f.type(slip + " " + String(repeating: "⌫", count: back) + rest)
+            XCTAssertEqual(f.text, String(slip.prefix(slip.count + 1 - back)) + rest)
+            f.type(" ")
+            XCTAssertFalse(personal.contains(slip), slip)
+        }
+    }
+    func testOneBackspaceAndALetterNeverTeachesTheSlip() {       // how "miniaml" got onto a list
+        let personal = PersonalWords(file: nil)
+        XCTAssertEqual(Field(personal: personal).type("miniaml ⌫l ").text, "minimal ")
+        XCTAssertFalse(personal.contains("miniaml"))
     }
     func testBackspaceOnlyToAddACommaTeachesNothing() {
         let personal = PersonalWords(file: nil)
-        XCTAssertEqual(Field(personal: personal).type("teh ⌫⌫, and teh ").text, "the, and the ")
+        XCTAssertEqual(Field(personal: personal).type("teh ⌫, and teh ").text, "the, and the ")
         XCTAssertFalse(personal.contains("teh"))
     }
     func testFixingTheSameSlipByHandTwiceTeachesIt() {
         let f = Field(); var learned: [String] = []
         f.session.onLearnedFix = { learned.append("\($0)=\($1)") }
         // Undo "allied", then finish the word by hand.
-        f.type("alled ⌫⌫⌫⌫owed ")
+        f.type("alled ⌫⌫⌫owed ")
         XCTAssertEqual(f.text, "allowed "); XCTAssertEqual(learned, [])
-        f.type("and alled ⌫⌫⌫⌫owed ")
+        f.type("and alled ⌫⌫⌫owed ")
         XCTAssertEqual(learned, ["alled=allowed"])
         XCTAssertEqual(f.type("alled ").text, "allowed and allowed allowed ")
     }
@@ -73,10 +97,11 @@ final class TypingSessionTests: XCTestCase {
         XCTAssertFalse(personal.contains("im"))
         XCTAssertEqual(f.type("im ").text, "i'm I'm ")
     }
-    func testDeletingAFixAndTypingTheSameAgainKeepsIt() {
-        let f = Field().type("teh ")
+    func testTypingTheSameSlipAgainIsFixedAgain() {              // a habit, not a wish
+        let personal = PersonalWords(file: nil), f = Field(personal: personal).type("teh ")
         f.session.deleteWord(); f.text = ""
-        XCTAssertEqual(f.type("teh ").text, "teh ")
+        XCTAssertEqual(f.type("teh ").text, "the ")
+        XCTAssertFalse(personal.contains("teh"))
     }
     func testChangingYourMindTeachesNothing() {
         let personal = PersonalWords(file: nil), f = Field(personal: personal); var learned = 0
@@ -203,9 +228,9 @@ final class TypingSessionTests: XCTestCase {
         }
     }
     func testQuestionMarkFixCanBeUndoneAndKept() {
-        XCTAssertEqual(Field().type("is it right> ⌫").text, "is it right> ")
+        XCTAssertEqual(Field().type("is it right> ⌫ ").text, "is it right> ")
         let personal = PersonalWords(file: nil)
-        Field(personal: personal).type("is it right> ⌫or right> ⌫")
+        Field(personal: personal).type("is it right> ⌫ or right> ⌫ ")
         XCTAssertFalse(personal.contains("right"))
         XCTAssertEqual(Field(personal: personal).type("is it right> ").text, "is it right> ")
     }

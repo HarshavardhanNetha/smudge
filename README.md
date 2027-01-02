@@ -67,7 +67,8 @@ To fix a word, Smudge has to see the keys you press. So, plainly:
 ## Keep a word exactly as typed
 
 - **Shift+Space** instead of Space leaves that word alone. So do quotes around a single word: `"teh"`.
-- **Backspace right after a fix** brings back what you typed. Carry on typing and that word is kept for good.
+- **Backspace right after a fix** brings back what you typed. Press space and it stays that way. Do that twice and the word is kept
+  for good.
 - **My words…** in the menu lists words that are never changed.
 - **My rules…** lists replacements that always happen, such as `i = I` or `omw = on my way`.
 

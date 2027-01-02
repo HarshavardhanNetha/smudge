@@ -8,7 +8,10 @@ final class SelfTest {
     private let cases: [(keys: String, want: String)] = [
         ("i wll type on teh keybord ", "i will type on the keyboard "),
         ("so becausr waht yiu ", "so because what you "),
-        ("see teh ⌫", "see teh "),
+        ("see teh ⌫", "see teh"),
+        ("miniaml ⌫⌫⌫⌫mal ", "minimal "),
+        ("colsing ⌫⌫⌫⌫⌫⌫⌫losing ", "closing "),
+        ("teh ⌫ and teh ", "teh and the "),
         ("good mornibg, ", "good morning, ")]
 
     func run() {

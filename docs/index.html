@@ -92,7 +92,7 @@ footer .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-
   <h2>It learns <i>your</i> words.</h2>
   <p>No training, no settings page. It picks things up from what you already do.</p>
   <div class="rows">
-    <div class="row"><div><kbd>⌫ Backspace</kbd></div><div><h3>Don't like a fix? Press backspace.</h3><p>What you typed comes right back. Carry on typing, and Smudge never touches that word again.</p></div></div>
+    <div class="row"><div><kbd>⌫ Backspace</kbd></div><div><h3>Don't like a fix? Press backspace.</h3><p>What you typed comes right back. Press space, and it stays. Do that twice, and Smudge never touches that word again.</p></div></div>
     <div class="row"><div class="say"><del>alled</del> → <ins>allowed</ins></div><div><h3>Fixed the same slip yourself, twice?</h3><p>The third time, Smudge does it for you.</p></div></div>
     <div class="row"><div class="say">turntbloke turntbloke <ins>turntbloke</ins></div><div><h3>Use a word it doesn't know</h3><p>A name, a project, some slang. If it has left that word alone three times, it becomes one of your words.</p></div></div>
     <div class="row"><div class="say">im → <ins>I'm</ins></div><div><h3>Kept a word by mistake?</h3><p>Fix it by hand once, and Smudge lets it go.</p></div></div>
@@ -201,7 +201,7 @@ $('phone').innerHTML = board('helo', '', '<path class="trail" d="M368 92C300 60 
 $('mac').innerHTML = board('hlo', 'r');
 $('kb').innerHTML = board('keybord', '', line('keybord'));
 
-const ta = $('try'), why = $('why'), kept = new Set(); let old = ta.value, undo = null, waiting = null, demo = 0;
+const ta = $('try'), why = $('why'), kept = new Set(), asked = new Set(); let old = ta.value, undo = null, waiting = null, demo = 0;
 const DAYS = 'monday tuesday wednesday thursday friday saturday sunday'.split(' ');
 const show = (typed, fixed, best) => {
   $('kb').innerHTML = board(typed.toLowerCase(), '', line(typed.toLowerCase()));
@@ -218,20 +218,22 @@ const finish = () => {                                   // a space or return wa
   if (z === '/' && end === '\n' && before.length) z = '?';
   const next = a + fixed + z;
   if (next === chunk) { if (/^[a-z]+$/i.test(word) && word.length > 2 && !Engine.knows(word)) note(word, 'Nothing fits well enough, or it looks like a word of your own. So it stays.'); return; }
-  ta.value = text.slice(0, start) + next + end; ta.setSelectionRange(ta.value.length, ta.value.length); undo = { from: start, typed: chunk + end, word: word.toLowerCase() };
+  ta.value = text.slice(0, start) + next + end; ta.setSelectionRange(ta.value.length, ta.value.length); undo = { from: start, typed: chunk, word: word.toLowerCase() };
   fixed !== word && r.fixed ? show(word, fixed, r.best) : note(`${chunk} → ${next}`, 'One of the small rules it follows.');
 };
 const changed = () => {
   const v = ta.value, grew = v.length > old.length && ta.selectionEnd === v.length, c = v.slice(-1);
-  if (grew) { if (waiting && /\w/.test(c)) { kept.add(waiting); note(waiting, 'Kept. It won\'t be touched again on this page.'); } waiting = null; undo = null; }
-  if (grew && /\s/.test(c)) finish(); else if (!grew) undo = waiting = null;
+  const insists = grew && waiting && /\s/.test(c);      // backspace, then space: "no, I meant that"
+  if (insists) { if (asked.has(waiting)) kept.add(waiting); asked.add(waiting); note(waiting, kept.has(waiting) ? 'Twice now, so it\'s yours. It won\'t be touched again on this page.' : 'Okay, it stays this time. Do it once more and it\'s kept for good.'); }
+  waiting = undo = null;
+  if (grew && !insists && /\s/.test(c)) finish();
   old = ta.value;
 };
 ta.addEventListener('input', changed);
 ta.addEventListener('beforeinput', e => {
   if (e.inputType !== 'deleteContentBackward' || !undo || ta.selectionEnd !== ta.value.length || ta.selectionStart !== ta.selectionEnd) return;
   e.preventDefault(); ta.value = old = ta.value.slice(0, undo.from) + undo.typed; ta.setSelectionRange(old.length, old.length); waiting = undo.word; undo = null;
-  note(waiting, 'Back to what you typed. Carry on typing and it stays that way.');
+  note(waiting, 'Back to what you typed. Press space and it stays that way.');
 });
 const type = text => {                                   // types an example by itself, till you take over
   const me = ++demo; ta.value = old = ''; undo = waiting = null; let i = 0;

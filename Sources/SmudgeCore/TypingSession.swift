@@ -26,9 +26,10 @@ public final class TypingSession {
     private var undo: (typed: String, shown: String, word: String)?
     /// Called when a slip you have now put right by hand twice becomes a rule.
     public var onLearnedFix: (_ typed: String, _ meant: String) -> Void = { _, _ in }
-    private var undone: String?                  // brought back a moment ago; kept for good if you carry on typing
+    private var undone: String?                  // brought back by the last key; a space now means you want it that way
+    private var insisted: Set<String> = []       // kept that way once; the second time is for good
     /// The word just finished, as it was typed, and how far back you have deleted since.
-    private var last: (start: Int, word: String, fixed: Bool, deletedTo: Int)?
+    private var last: (start: Int, word: String, deletedTo: Int)?
     private var handFixes: [String: Int] = [:]   // in memory only, until the second time
 
     public init(decoder: Decoder, personal: PersonalWords, rules: Rules = .standard) {
@@ -37,7 +38,7 @@ public final class TypingSession {
 
     public func key(_ c: Character, at time: Double) {
         undo = nil
-        if let word = undone { undone = nil; if c.isLetter || c.isNumber { personal.learn(word) } }
+        undone = nil
         line.append(c); times.append(time)
         if line.count > 600 {            // far more than the previous word is ever needed
             line.removeFirst(300); times.removeFirst(300); startIsClean = false; last = nil
@@ -50,7 +51,8 @@ public final class TypingSession {
         self.startIsClean = startIsClean
     }
 
-    /// Call for backspace. A returned edit replaces the backspace: it puts back what was typed.
+    /// Call for backspace. A returned edit replaces the backspace. Right after a fix it puts back what was typed and deletes
+    /// the space, as if nothing had been fixed: whoever saw their own slip and is deleting back to it must not end up one key off.
     public func backspace() -> Edit? {
         undone = nil
         defer { deleted() }
@@ -79,10 +81,13 @@ public final class TypingSession {
     /// `keep` leaves the word exactly as typed.
     public func boundary(_ space: Character, keep: Bool = false) -> Edit? {
         undo = nil; note = nil
-        if let word = undone { undone = nil; if space.isNewline { personal.learn(word) } }
+        let insists = undone != nil               // backspace, then space: "no, I meant that"
+        if let word = undone, !insisted.insert(word.lowercased()).inserted { personal.learn(word) }
+        undone = nil
         let start = (line.lastIndex(where: \.isWhitespace) ?? -1) + 1
         let chunk = line[start...]
         var fix: Edit?
+        let keep = keep || insists
         let word = keep ? nil : plainWord(chunk)
         if let word { noticeHandFix(word, start: start) }
         if !keep, !chunk.isEmpty, let (word, fixed, shown) = correction(chunk, start: start, endsLine: space.isNewline) {
@@ -92,10 +97,10 @@ public final class TypingSession {
             line.removeSubrange(start...); times.removeSubrange(start...)
             append(shown)
             lastFix = (word, fixed)
-            undo = (typed + String(space), shown + String(space), word)
+            undo = (typed, shown + String(space), word)
         }
         append(String(space))
-        if !chunk.isEmpty { last = word.map { (start, $0, fix != nil, line.count) } }
+        if !chunk.isEmpty { last = word.map { (start, $0, line.count) } }
         if space.isNewline { reset(startIsClean: true) }
         return fix
     }
@@ -111,9 +116,7 @@ public final class TypingSession {
     /// The word just finished was deleted, at least in part, and typed again.
     private func noticeHandFix(_ word: String, start: Int) {
         guard let was = last, was.start == start, was.deletedTo < start + was.word.count else { return }
-        if word == was.word {
-            if was.fixed { personal.learn(word) }                                // typed the same again: it was right
-        } else if decoder.isSlip(was.word, for: word) || personal.contains(was.word) && was.word.lowercased() != word.lowercased() {
+        if decoder.isSlip(was.word, for: word) || personal.contains(was.word) && was.word.lowercased() != word.lowercased() {
             personal.forget(was.word)
             guard was.word == was.word.lowercased(), decoder.isSlip(was.word, for: word) else { return }
             let pair = was.word + "=" + word
